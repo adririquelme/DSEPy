@@ -198,78 +198,21 @@ import stereonet
 import colour_optimisation as colour_opt
 import spectral_clustering as spectral
 import report_generator
+import cc_compat
 importlib.reload(stereonet)
 importlib.reload(colour_opt)
 importlib.reload(spectral)
 importlib.reload(report_generator)
+importlib.reload(cc_compat)
 from gui_state import _StateMixin
 
 
 def _set_point_cloud_colors(cloud, rgb):
-    """Assign per-point RGB values across CloudCompare Python API versions."""
-    rgb = np.asarray(rgb, dtype=np.uint8)
-    if rgb.ndim != 2 or rgb.shape[1] != 3:
-        raise ValueError("Point colors must be an N x 3 RGB array.")
-    if rgb.shape[0] != cloud.size():
-        raise ValueError("The number of colors must match the number of points.")
-
-    def write_color_buffer(color_buffer):
-        if color_buffer is None:
-            raise RuntimeError("CloudCompare did not create the RGB color table.")
-        color_buffer = np.asarray(color_buffer)
-        if (
-            color_buffer.ndim != 2
-            or color_buffer.shape[0] != rgb.shape[0]
-            or color_buffer.shape[1] < 3
-        ):
-            raise RuntimeError("CloudCompare returned an incompatible RGB color table.")
-        if not color_buffer.flags.writeable:
-            raise RuntimeError("CloudCompare returned a read-only RGB color table.")
-        color_buffer[:, :3] = rgb
-        if color_buffer.shape[1] >= 4:
-            color_buffer[:, 3] = 255
-
-    set_colors = getattr(cloud, "setColors", None)
-    if callable(set_colors):
-        set_colors(np.ascontiguousarray(rgb))
-        return
-
-    resize_colors = getattr(cloud, "resizeTheRGBTable", None)
-    get_colors = getattr(cloud, "colors", None)
-    if callable(resize_colors) and callable(get_colors):
-        resize_colors()
-        write_color_buffer(get_colors())
-        return
-
-    colorize = getattr(cloud, "colorize", None)
-    if callable(colorize) and callable(get_colors):
-        colorize(1.0, 1.0, 1.0, 1.0)
-        write_color_buffer(get_colors())
-        colorize(1.0, 1.0, 1.0, 1.0)
-        return
-
-    set_point_color = getattr(cloud, "setPointColor", None)
-    rgb_type = getattr(pycc, "Rgb", None)
-    if callable(resize_colors) and callable(set_point_color) and rgb_type is not None:
-        resize_colors()
-        for index, (red, green, blue) in enumerate(rgb):
-            set_point_color(
-                index, rgb_type(int(red), int(green), int(blue))
-            )
-        return
-
-    available_color_methods = sorted(
-        name for name in dir(cloud)
-        if "color" in name.lower() or "rgb" in name.lower()
-    )
-    raise RuntimeError(
-        "This CloudCompare Python Runtime does not expose a supported "
-        "per-point color API. Available color-related methods: {}. "
-        "pycc module: {}."
-        .format(
-            ", ".join(available_color_methods) or "(none)",
-            getattr(pycc, "__file__", "(unknown location)")
-        )
+    return cc_compat.set_point_cloud_colors(
+        cloud,
+        rgb,
+        rgb_type=getattr(pycc, "Rgb", None),
+        pycc_path=getattr(pycc, "__file__", "(unknown location)"),
     )
 
 
@@ -316,6 +259,8 @@ class DSEMainApp(
         self.cluster_fisher_results = []
         # Results recorded for the technical report (see report_generator).
         self.report_records = {}
+        self._active_cloud = None
+        self._startup_selection_pending = True
         self._state_cloud_id = None
         self._pending_colour_state = {}
         self._restored_report_params = None
@@ -375,9 +320,12 @@ class DSEMainApp(
         # after the plugin window is created.  Re-check once the event loop is
         # idle and again shortly afterwards so Step 1 becomes available
         # without requiring the user to click its tab.
+        self._active_cloud = self._get_cloudcompare_selected_cloud(verbose=False)
         self.check_cloud_and_update_workflow()
         self.root.after_idle(self._initial_workflow_check)
-        self.root.after(350, self._initial_workflow_check)
+        self.root.after(
+            350, lambda: self._initial_workflow_check(final_startup_check=True)
+        )
 
     def _catalog(self):
         return self.i18n.catalogs
@@ -592,15 +540,25 @@ class DSEMainApp(
             # Logging must never interfere with the DSE workflow.
             pass
 
-    def _initial_workflow_check(self):
-        """Re-check CloudCompare selection after its UI has synchronised."""
+    def _initial_workflow_check(self, final_startup_check=False):
+        """Capture only a delayed startup selection, then keep it locked."""
         try:
+            if (
+                self._startup_selection_pending
+                and self._active_cloud is None
+            ):
+                self._active_cloud = self._get_cloudcompare_selected_cloud(
+                    verbose=False
+                )
             self.check_cloud_and_update_workflow()
         except Exception as exc:
             try:
                 self.log(self.tr("log.workflow_check_warning", exc=exc))
             except Exception:
                 pass
+        finally:
+            if final_startup_check:
+                self._startup_selection_pending = False
 
     def show_settings(self):
         try:
@@ -1069,7 +1027,7 @@ class DSEMainApp(
         tk.Label(f_kknn, text=self.tx("K-th Neighbor (K):")).pack(side=tk.LEFT, padx=5)
         self.spin_k_neighbor = tk.Spinbox(f_kknn, from_=1, to=50, increment=1, width=6)
         self.spin_k_neighbor.delete(0, "end")
-        self.spin_k_neighbor.insert(0, "4")
+        self.spin_k_neighbor.insert(0, "5")
         self.spin_k_neighbor.pack(side=tk.RIGHT, padx=5)
 
         f_ksig = tk.Frame(self.cluster_parameters)
@@ -3001,7 +2959,7 @@ class DSEMainApp(
         ttk.Button(buttons, text=self.tr("report.cancel"), command=dialog.destroy).pack(
             side=tk.LEFT, padx=6)
 
-    def get_selected_cloud(self, verbose=True):
+    def _get_cloudcompare_selected_cloud(self, verbose=True):
         CC = pycc.GetInstance()
         entities = CC.getSelectedEntities()
 
@@ -3013,11 +2971,84 @@ class DSEMainApp(
         cloud = entities[0]
         return cloud
 
+    def get_selected_cloud(self, verbose=True):
+        """Return the cloud explicitly adopted by DSEPy, not the live CC selection."""
+        if self._active_cloud is not None:
+            return self._active_cloud
+        if verbose:
+            self.log(self.tr("log.workflow_no_cloud"))
+        return None
+
+    def _reset_analysis_for_cloud_change(self):
+        for figure_name in ("fig", "family_fig"):
+            figure = getattr(self, figure_name, None)
+            if figure is not None:
+                plt.close(figure)
+            setattr(self, figure_name, None)
+        self.ax = None
+        self.cbar = None
+        self.family_ax = None
+        self.family_plot_data = None
+
+        self.cached_X = None
+        self.cached_Y = None
+        self.cached_Z = None
+        self.cached_xp = None
+        self.cached_yp = None
+        self.cached_projection = None
+        self.cached_density_grids = {}
+        self.principal_poles = []
+        self.display_principal_poles = []
+        self.cached_pole_space = "original"
+        self.optimised_colour_rotation = None
+        self.optimised_colour_angles = None
+        self.optimised_colour_objective = None
+        self.optimised_colour_objective_name = None
+        self.optimised_colour_evaluations = None
+        self.optimised_colour_iterations = None
+        self.optimised_colour_seconds = None
+        self.cluster_planes_results = None
+        self.cluster_fisher_results = []
+        self.report_records = {}
+        self._pending_colour_state = {}
+        self._restored_report_params = None
+        self._restored_step1 = None
+        self._restored_coordinates = None
+        self._state_cloud_id = None
+        self._normals_export_notice_cloud_id = None
+        self.poles_revision = 0
+        self.js_revision = -1
+        self._set_poles_status("empty")
+        if self.pole_space_var is not None:
+            self.pole_space_var.set(self.tx("poles.source.original"))
+
+        self.update_table_view()
+        self._update_pairwise_angles()
+        if hasattr(self, "planes_tree"):
+            for item in self.planes_tree.get_children():
+                self.planes_tree.delete(item)
+            self.notebook.tab(self.tab_planes, state="disabled")
+        if hasattr(self, "cluster_fisher_tree"):
+            for item in self.cluster_fisher_tree.get_children():
+                self.cluster_fisher_tree.delete(item)
+            self.notebook.tab(self.tab_cluster_fisher, state="disabled")
+
     def refresh_selected_cloud(self):
-        """Reload the selected CloudCompare entity and update the workflow."""
-        cloud = self.get_selected_cloud(verbose=False)
+        """Explicitly adopt the current CloudCompare selection."""
+        self._startup_selection_pending = False
+        cloud = self._get_cloudcompare_selected_cloud(verbose=False)
         if cloud is None:
             self.log(self.tr("log.refresh_no_cloud"))
+            self.check_cloud_and_update_workflow()
+            return
+
+        cloud_changed = not cc_compat.same_cloud(self._active_cloud, cloud)
+        if cloud_changed:
+            previous_cloud = self._active_cloud
+            self._reset_analysis_for_cloud_change()
+            self._active_cloud = cloud
+            self.log(self.tr("log.refresh_selected", name=cloud.getName()))
+            self.log(self.tr("log.active_cloud_changed", name=cloud.getName()))
         else:
             self.log(self.tr("log.refresh_selected", name=cloud.getName()))
         try:
@@ -3029,6 +3060,20 @@ class DSEMainApp(
         # CloudCompare updates its selection/UI state asynchronously.
         # Evaluate the workflow only after the refresh request has been sent.
         self.check_cloud_and_update_workflow()
+        if cloud_changed:
+            old_name = (
+                previous_cloud.getName()
+                if previous_cloud is not None
+                else self.tx("No active cloud")
+            )
+            messagebox.showinfo(
+                self.tx("Refresh"),
+                self.tr(
+                    "dialog.active_cloud_changed",
+                    old=old_name, new=cloud.getName()
+                ),
+                parent=self.root
+            )
         self.root.after_idle(self._initial_workflow_check)
         self.root.after(150, self._initial_workflow_check)
 
@@ -3049,7 +3094,8 @@ class DSEMainApp(
             return False
 
         cloud_name = cloud.getName()
-        if cloud.getUniqueID() != self._state_cloud_id:
+        cloud_changed = cloud.getUniqueID() != self._state_cloud_id
+        if cloud_changed:
             self._state_cloud_id = cloud.getUniqueID()
             self._restore_cloud_state(cloud)
         has_normals = stereonet.cloud_has_normals(cloud)
@@ -3072,6 +3118,8 @@ class DSEMainApp(
 
         # Step 1: Stereonet & Density -> Needs computed normals
         self._set_step1_state(has_normals)
+        if cloud_changed and has_normals:
+            self.workflow_notebook.select(self.step1_tab)
 
         # Step 2: JS Classification -> Needs normals AND active Principal Poles
         self._set_step2_state(has_normals and has_principal_poles)
@@ -3906,7 +3954,7 @@ class DSEMainApp(
                 k_sigma = float(self.spin_k_sigma.get())
                 dbscan_minpts = int(self.spin_dbscan_minpts.get())
             else:
-                k_neighbor = 4
+                k_neighbor = 5
                 k_sigma = 2.0
                 dbscan_minpts = 4
                 hdbscan_min_samples = int(

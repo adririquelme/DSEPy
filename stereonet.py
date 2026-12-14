@@ -1116,7 +1116,7 @@ def classify_point_cloud_js(cloud, principal_poles, max_cone_angle_deg=30.0, pro
 # ---------------------------------------------------------
 # Estimacion de EPS y DBSCAN (Campo 'Cluster id (cl)')
 # ---------------------------------------------------------
-def compute_family_eps_knn(coords, k_neighbor=4, k_sigma=2.0):
+def compute_family_eps_knn(coords, k_neighbor=5, k_sigma=2.0):
     n_pts = len(coords)
     if n_pts <= 1:
         return 0.1, 0.0, 0.0
@@ -1220,7 +1220,7 @@ def native_dbscan_kdtree(coords, eps, min_samples, progress_callback=None, famil
     return labels
 
 
-def run_dbscan_clustering_by_family(cloud, k_neighbor=4, k_sigma=2.0, min_samples=4, progress_callback=None):
+def run_dbscan_clustering_by_family(cloud, k_neighbor=5, k_sigma=2.0, min_samples=4, progress_callback=None):
     sf_js_idx = cloud.getScalarFieldIndexByName("Discontinuity Set (DS)")
     if sf_js_idx < 0:
         return None, _tr("error.ds_field_missing_classify")
@@ -1743,7 +1743,7 @@ def compute_cluster_convex_facet(points, normal, facet_type="convex"):
 # ---------------------------------------------------------
 # DSE cluster analysis rebuilt with explicit global indices
 # ---------------------------------------------------------
-def _dse_eps(points, k_neighbor=4, k_sigma=2.0):
+def _dse_eps(points, k_neighbor=5, k_sigma=2.0):
     n = len(points)
     if n <= 1:
         return 1.0e-3, 0.0, 0.0
@@ -1778,7 +1778,7 @@ def _filter_and_order_dbscan(labels, minimum_cluster_size):
 
 
 def run_dse_cluster_analysis(
-        cloud, principal_poles, k_neighbor=4, k_sigma=2.0,
+        cloud, principal_poles, k_neighbor=5, k_sigma=2.0,
         dbscan_minpts=4, minimum_cluster_size=100,
         fix_orientation=True, merge_k_sigmas=1.5,
         sort_by="size", random_seed=None, progress_callback=None,

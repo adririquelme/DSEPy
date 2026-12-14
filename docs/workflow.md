@@ -22,9 +22,13 @@ Point cloud + normals
 
 ## Stage 0 — Select and refresh the cloud
 
-DSEPy reads the selected CloudCompare entity through `pycc`.
+DSEPy adopts the CloudCompare entity selected when DSEPy opens and keeps that
+cloud as the active analysis source.
 
-The source point cloud should contain valid normal vectors. Press **Refresh** after selecting or changing the CloudCompare entity.
+Changing the CloudCompare selection does not silently change the active DSEPy
+cloud. Select the intended replacement and press **Refresh** to switch
+explicitly. DSEPy clears the previous session results, reports the replacement
+cloud and activates Step 1.
 
 The refresh operation determines which workflow actions and Tools commands can be enabled.
 
@@ -110,9 +114,9 @@ Choose either DBSCAN or HDBSCAN. The default remains the existing custom KDTree 
 
 DBSCAN parameters:
 
-- K-th neighbour (`K`);
-- sigma multiplier (`k_sigma`);
-- DBSCAN MinPts;
+- K-th neighbour (`K`, default 5);
+- sigma multiplier (`k_sigma`, default 2.0);
+- DBSCAN MinPts (default 4).
 
 HDBSCAN parameters:
 
@@ -126,7 +130,8 @@ Both methods use the same minimum cluster size and feed the shared plane-fitting
 
 The remaining shared parameters include:
 
-- coplanarity-merge threshold;
+- minimum cluster size (default 100);
+- coplanarity-merge threshold (default 1.5);
 - orientation fixing using the family pole;
 - cluster sorting;
 - random seed;

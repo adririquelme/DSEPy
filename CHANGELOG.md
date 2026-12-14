@@ -4,6 +4,24 @@ All notable changes to DSEPy are documented in this file.
 
 ## [Unreleased] - 1.0.4beta
 
+### Fixed
+
+- Detect CloudCompare `pycc` point-cloud colour APIs at runtime. Facets with a
+  uniform colour now work with runtimes exposing only `setColor`, while
+  multicolour point copies report when the installed Python Runtime lacks
+  per-point colour support.
+- Keep DSEPy bound to its active cloud when CloudCompare selection changes;
+  changing clouds requires Refresh, clears the previous session results and
+  reports the new active cloud.
+- Activate Step 1 automatically when a point cloud is loaded or explicitly
+  refreshed into DSEPy.
+
+### Changed
+
+- The default DBSCAN k-th neighbour changed from 4 to 5. The remaining
+  requested defaults are k-sigma 2.0, minPts 4, minimum cluster size 100 and
+  coplanarity merge factor 1.5.
+
 ## [1.0.3] - 2026-11-09
 
 ### Added

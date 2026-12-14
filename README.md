@@ -141,6 +141,7 @@ DSEpy/
 ├── gui_state.py                 # GUI state management
 ├── gui_translations.py          # GUI translation support
 ├── gui_utils.py                 # Shared GUI utilities
+├── cc_compat.py                 # CloudCompare Python API compatibility helpers
 ├── colour_optimisation.py       # Colour optimisation and normal coding
 ├── spectral_clustering.py       # Spectral clustering analysis
 ├── stereonet.py                 # Stereographic projection and density analysis
@@ -148,6 +149,7 @@ DSEpy/
 ├── i18n.py                      # Internationalization translation engine
 ├── test_report_generator.py     # Technical report tests
 ├── test_spectral_clustering.py  # Spectral clustering tests
+├── test_cc_compat.py            # CloudCompare colour API compatibility tests
 ├── requirements.txt             # Python package dependencies
 ├── CITATION.cff                 # Academic citation metadata
 ├── CHANGELOG.md                 # Version history

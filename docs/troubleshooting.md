@@ -5,7 +5,7 @@
 Check that:
 
 1. CloudCompare is running with a working Python/`pycc` environment.
-2. `main_gui_v100.py`, `stereonet.py`, `colour_optimisation.py` and `i18n.py` are together.
+2. `main_gui.py`, `cc_compat.py`, `stereonet.py`, `colour_optimisation.py` and `i18n.py` are together.
 3. The `icons` and `locales` directories are present.
 4. Required Python packages are installed in the Python runtime used by CloudCompare.
 
@@ -31,7 +31,7 @@ DSEPy registers common package DLL directories when possible, but this cannot co
 
 DSEPy searches several locations, including the directory containing the script, common Windows CloudCompare/plugin locations and Python paths.
 
-Make sure `stereonet.py` is in the same DSEPy directory as `main_gui_v100.py`.
+Make sure `stereonet.py` and `cc_compat.py` are in the same DSEPy directory as `main_gui.py`.
 
 ## No point cloud is detected
 
@@ -114,3 +114,10 @@ Check that:
 - the selected facet shape is valid.
 
 The facet-generation routine validates individual clusters and reports failures without intentionally discarding valid clusters from the remainder of the operation.
+
+If a CloudCompare runtime only exposes the uniform `setColor` method, DSEPy can
+still colour each facet because all vertices of that facet share one cluster
+colour. Creating a point-cloud copy with a different colour for every point
+requires a `pycc` runtime exposing `setColors`, `colors` with
+`resizeTheRGBTable`, or `setPointColor`. Upgrade the CloudCompare Python Runtime
+when DSEPy reports that those per-point APIs are unavailable.

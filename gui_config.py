@@ -18,7 +18,7 @@ class _ConfigurationMixin:
             "language": "en", "facet_colormap": "turbo",
             "projection": "Equal-angle", "bins": 6, "min_angle": 30,
             "max_poles": 5, "density_style": "Contour Lines",
-            "labels": 1, "js_cone": 30.0, "k_neighbor": 4,
+            "labels": 1, "js_cone": 30.0, "k_neighbor": 5,
             "k_sigma": 2.0, "dbscan_minpts": 4,
             "minimum_cluster_size": 100, "merge_sigma": 1.5,
             "clustering_method": "DBSCAN", "hdbscan_min_samples": 4,
