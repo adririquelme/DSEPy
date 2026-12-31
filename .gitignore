@@ -183,3 +183,11 @@ DSE_execution_log.txt
 DSE_execution_log.txt
 DSE_execution_log.txt
 DSE_execution_log.txt
+
+# Standalone program
+!dsepy.spec
+build_env/
+build_python/
+build_log.txt
+self_test.txt
+*.dsepy.json

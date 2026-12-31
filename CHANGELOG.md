@@ -2,6 +2,27 @@
 
 All notable changes to DSEPy are documented in this file.
 
+## [Unreleased] - 1.1.0 beta 2
+
+### Added
+
+- DSEPy can also run without CloudCompare, as a Windows executable or with
+  `python dsepy.py`. The code is the same: it detects where it is running.
+- Open PLY (ASCII and binary) and text files with columns. Large coordinates are
+  shifted for the calculation and restored in the saved files.
+- Hough normals, adapted from the MIT-licensed code of Alexandre Boulch and Renaud
+  Marlet included in CloudCompare (`hough_normals.py`). The technical report
+  states the parameters and cites their papers.
+- 3D view of the original colours, orientation colours, sets and clusters of a
+  set, with the remaining points in their original colour, in grey or hidden.
+- Save the classified cloud (PLY or text) with the set (`DS`), the cluster (`cl`),
+  one field per set (`cl_J1`, `cl_J2`...) and, optionally, the planes. The plane
+  coefficients refer to the coordinates of the saved file.
+- Save the facets as a PLY mesh.
+- The colour rotation and the principal poles are stored in a `.dsepy.json` file
+  next to the cloud.
+- Build script for Windows (`build_windows.bat`) and GitHub Actions workflow.
+
 ## [1.0.4] - 2026-12-31
 
 ### Fixed

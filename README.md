@@ -120,6 +120,10 @@ If PowerShell reports that pip is missing, first check that the selected executa
 
 ---
 
+#### Standalone program (beta)
+
+Since version 1.1.0, DSEpy can also run without CloudCompare. See the [standalone guide](docs/standalone.md).
+
 #### 3. Quick Start / Launching DSEpy
 1. Open **CloudCompare**.
 2. Open the **Python Console** (from the menu or toolbar).
@@ -148,6 +152,13 @@ DSEpy/
 ├── spectral_clustering.py       # Spectral clustering analysis
 ├── stereonet.py                 # Stereographic projection and density analysis
 ├── report_generator.py          # Technical report generation
+├── dsepy.py                     # Launcher of the standalone program
+├── dse_host.py                  # Detects CloudCompare or the standalone program
+├── standalone_cloud.py          # In-memory replacement of the CloudCompare objects
+├── standalone_gui.py            # Interface added by the standalone program
+├── cloud_io.py                  # PLY and text files
+├── viewer3d.py                  # 3D view
+├── hough_normals.py             # Normals by Hough transform (Boulch & Marlet)
 ├── i18n.py                      # Internationalization translation engine
 ├── test_*.py                    # Automated tests (pytest)
 ├── requirements.txt             # Python package dependencies
@@ -238,6 +249,8 @@ The Wiki is the primary source of documentation for DSEpy and is continuously up
 * **DBSCAN**: Ester, M., Kriegel, H.-P., Sander, J., & Xu, X. (1996). *A density-based algorithm for discovering clusters in large spatial databases with noise*. Proceedings of the Second International Conference on Knowledge Discovery and Data Mining, 226–231.
 * **HDBSCAN**: Campello, R. J. G. B., Moulavi, D., & Sander, J. (2013). *Density-based clustering based on hierarchical density estimates*. PAKDD 2013, LNCS 7819, 160–172. https://doi.org/10.1007/978-3-642-37456-2_14 (used through scikit-learn).
 * **Spectral clustering of discontinuity sets**: Jimenez-Rodriguez, R., & Sitar, N. (2006). *A spectral method for clustering of rock discontinuity sets*. International Journal of Rock Mechanics and Mining Sciences, 43(7), 1052–1061. https://doi.org/10.1016/j.ijrmms.2006.02.003
+* **Hough normals**: Boulch, A., & Marlet, R. (2012). *Fast and robust normal estimation for point clouds with sharp features*. Computer Graphics Forum, 31(5), 1765–1774. https://doi.org/10.1111/j.1467-8659.2012.03181.x; Boulch, A., & Marlet, R. (2016). *Deep learning for robust normal estimation in unstructured point clouds*. Computer Graphics Forum, 35(5), 281–290. https://doi.org/10.1111/cgf.12983
+* **PyVista** and **VTK** for the 3D view of the standalone program.
 * **Colorcet** for scientific, perceptually uniform colour maps.
 * The scikit-learn developers (HDBSCAN, K-means, silhouette score) and the CloudCompare development team.
 

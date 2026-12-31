@@ -731,7 +731,7 @@
     "log.startup_version": "Версия DSEPy {version}.",
     "log.startup_ref_dse": "Научный источник: https://doi.org/10.1016/j.cageo.2014.03.014",
     "log.startup_ref_spacing": "Нормаль расстояние reference: https://doi.org/10.1016/j.enggeo.2015.06.009",
-    "log.startup_ref_persistence": "Протяжённость reference: https://doi.org/10.1016/j.ijrmms.2015.12.008",
+    "log.startup_ref_persistence": "Протяжённость reference: https://doi.org/10.1007/s00603-018-1519-9",
     "log.startup_ref_colour": "Ориентация-based colour mapping reference: https://doi.org/10.1016/j.jrmge.2025.12.059",
     "log.startup_wiki": "Вики DSE: https://github.com/adririquelme/DSEPy/wiki",
     "projection.equal_angle": "Равноугольная",

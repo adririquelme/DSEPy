@@ -277,6 +277,23 @@ def _section_cover(doc, info, data):
                    (L("Box dimensions", "Dimensiones de la caja"),) + tuple(_fmt(v, 3) for v in size)],
                   L("Bounding box of the analysed point cloud (axis-aligned, cloud coordinates and units)",
                     "Caja envolvente de la nube de puntos analizada (alineada con los ejes, coordenadas y unidades de la nube)"))
+    shift = cloud.get("shift")
+    if shift and any(shift):
+        doc.paragraph(L(
+            "The calculation uses a global shift of ({}, {}, {}). The offsets D of the planes refer "
+            "to the shifted coordinates; the files saved by DSEPy refer to the original ones.",
+            "El cálculo utiliza un desplazamiento global de ({}, {}, {}). Los términos D de los planos "
+            "se refieren a las coordenadas desplazadas; los archivos guardados por DSEPy, a las "
+            "originales.").format(*(_fmt(v, 2) for v in shift)))
+    hough = cloud.get("hough")
+    if hough:
+        doc.paragraph(L(
+            "The normals were calculated with the randomized Hough transform of Boulch and Marlet "
+            "(2012, 2016): K = {neighbours}, T = {planes}, nPhi = {n_phi}, nRot = {rotations}, "
+            "tolerance = {tolerance:g}°, seed = {seed}.",
+            "Las normales se calcularon con la transformada de Hough aleatorizada de Boulch y Marlet "
+            "(2012, 2016): K = {neighbours}, T = {planes}, nPhi = {n_phi}, nRot = {rotations}, "
+            "tolerancia = {tolerance:g}°, semilla = {seed}.").format(**hough))
     if info.get("observations"):
         doc.heading(2, L("Observations", "Observaciones"))
         for chunk in re.split(r"\n\s*\n", info["observations"].strip()):
@@ -1117,7 +1134,7 @@ def _section_persistence(doc, data, number):
                  .format(len(shown), len(rows)))
 
 
-def _section_references(doc, number, info):
+def _section_references(doc, number, info, hough=False):
     L = doc.L
     doc.heading(1, "{}. {}".format(number, L("References", "Referencias")))
     year = info.get("software_release_year") or datetime.date.today().year
@@ -1155,7 +1172,12 @@ def _section_references(doc, number, info):
         "Annals of Statistics, 38(5), 2916-2957.",
         "Palmström, A. (2005). Measurements of and correlations between block size and rock quality "
         "designation (RQD). Tunnelling and Underground Space Technology, 20(4), 362-377.",
-    ])
+    ] + ([
+        "Boulch, A., & Marlet, R. (2012). Fast and robust normal estimation for point clouds with sharp "
+        "features. Computer Graphics Forum, 31(5), 1765-1774. https://doi.org/10.1111/j.1467-8659.2012.03181.x",
+        "Boulch, A., & Marlet, R. (2016). Deep learning for robust normal estimation in unstructured point "
+        "clouds. Computer Graphics Forum, 35(5), 281-290. https://doi.org/10.1111/cgf.12983",
+    ] if hough else []))
 
 
 # ---------------------------------------------------------------------------
@@ -1316,7 +1338,7 @@ def build_document(data, info):
     for section in sections:
         section(doc, data, number)
         number += 1
-    _section_references(doc, number, info)
+    _section_references(doc, number, info, bool((data.get("cloud") or {}).get("hough")))
     _section_disclaimer(doc, number + 1)
     return doc
 

@@ -11,7 +11,7 @@ import webbrowser
 from datetime import datetime
 
 # Single source of truth for the DSEPy version. Change this value only when releasing a new version.
-DSE_VERSION = "1.0.4"
+DSE_VERSION = "1.1.0b2"
 # Keep the software citation year aligned with the published DSEPy version.
 DSE_RELEASE_YEAR = 2026
 
@@ -19,6 +19,10 @@ DSE_RELEASE_YEAR = 2026
 # 1. Resolve the plugin directory without assuming that __file__ exists.
 # 1. Resolve the plugin directory in CloudCompare exec mode.
 def _resolve_plugins_dir():
+    # The executable unpacks icons and translations in its own folder.
+    if getattr(sys, "frozen", False):
+        return sys._MEIPASS
+
     candidates = []
 
     script_file = globals().get("__file__")
@@ -151,7 +155,8 @@ def _add_runtime_packages():
         return handles
     return []
 
-_dse_dll_handles = _add_runtime_packages()
+_dse_dll_handles = (
+    [] if getattr(sys, "frozen", False) else _add_runtime_packages())
 
 try:
     import numpy as np
@@ -177,7 +182,9 @@ try:
 except Exception:
     _COLORCET_AVAILABLE = False
 
-import pycc  # type: ignore
+# CloudCompare when it is available; otherwise, its standalone replacement.
+import dse_host
+from dse_host import pycc, STANDALONE
 import tkinter as tk
 try:
     from PIL import Image, ImageTk
@@ -199,12 +206,19 @@ import colour_optimisation as colour_opt
 import spectral_clustering as spectral
 import report_generator
 import cc_compat
-importlib.reload(stereonet)
-importlib.reload(colour_opt)
-importlib.reload(spectral)
-importlib.reload(report_generator)
-importlib.reload(cc_compat)
+if not STANDALONE:
+    # CloudCompare keeps the modules in memory between launches.
+    importlib.reload(stereonet)
+    importlib.reload(colour_opt)
+    importlib.reload(spectral)
+    importlib.reload(report_generator)
+    importlib.reload(cc_compat)
 from gui_state import _StateMixin
+if STANDALONE:
+    from standalone_gui import _StandaloneMixin
+else:
+    class _StandaloneMixin:
+        """Inside CloudCompare no additional interface is needed."""
 
 
 def _set_point_cloud_colors(cloud, rgb):
@@ -218,7 +232,7 @@ def _set_point_cloud_colors(cloud, rgb):
 
 class DSEMainApp(
     _TranslationMixin, _ConfigurationMixin, _StateMixin, _IconMixin,
-    _GraphicUtilitiesMixin
+    _GraphicUtilitiesMixin, _StandaloneMixin
 ):
     _plugins_dir = plugins_dir
     DSE_VERSION = DSE_VERSION
@@ -227,7 +241,9 @@ class DSEMainApp(
         self.root = root
         # Persistent execution log: keep the same messages shown in the GUI,
         # including their current language, for post-run/i18n verification.
-        self._log_file_path = os.path.join(plugins_dir, "DSE_execution_log.txt")
+        self._log_file_path = os.path.join(
+            dse_host.user_data_folder() if STANDALONE else plugins_dir,
+            "DSE_execution_log.txt")
         self.root.title(f"DSE - Discontinuity Set Extractor {DSE_VERSION}")
         _fit_window_to_screen(self.root)
         self.i18n = I18nManager(plugins_dir, default_language="en")
@@ -328,6 +344,8 @@ class DSEMainApp(
         # without requiring the user to click its tab.
         self._active_cloud = self._get_cloudcompare_selected_cloud(verbose=False)
         self.check_cloud_and_update_workflow()
+        if STANDALONE:
+            self._setup_standalone()
         self.root.after_idle(self._initial_workflow_check)
         self.root.after(
             350, lambda: self._initial_workflow_check(final_startup_check=True)
@@ -1958,10 +1976,11 @@ class DSEMainApp(
                     "log.colour.copy_created", name=coloured.getName(),
                     count=len(rgb)
                 ))
-                messagebox.showinfo(
-                    self.tr("colour.title"),
-                    self.tr("colour.copy_created"), parent=dialog
-                )
+                if not dse_host.STANDALONE:
+                    messagebox.showinfo(
+                        self.tr("colour.title"),
+                        self.tr("colour.copy_created"), parent=dialog
+                    )
             except Exception as exc:
                 messagebox.showerror(
                     self.tr("dialog.error_title"), str(exc), parent=dialog
@@ -2603,6 +2622,9 @@ class DSEMainApp(
     def _report_touch_cloud(self, cloud):
         """Keep the recorded results tied to a single point cloud."""
         info = {"name": cloud.getName(), "points": int(cloud.size())}
+        if STANDALONE:
+            info["shift"] = cloud.getGlobalShift()
+            info["hough"] = cloud.normals_method
         previous = self.report_records.get("cloud")
         if previous is not None and previous["name"] != info["name"]:
             self.report_records.clear()
@@ -2611,7 +2633,9 @@ class DSEMainApp(
             info.update(bbox_min=previous["bbox_min"], bbox_max=previous["bbox_max"])
         else:
             try:
-                coords = np.asarray(cloud.points(), dtype=np.float64)
+                coords = np.asarray(
+                    cloud.global_points() if STANDALONE else cloud.points(),
+                    dtype=np.float64)
                 finite = coords[np.isfinite(coords).all(axis=1)]
                 info["bbox_min"] = [float(v) for v in finite.min(axis=0)]
                 info["bbox_max"] = [float(v) for v in finite.max(axis=0)]
@@ -3064,6 +3088,13 @@ class DSEMainApp(
         self.root.after(150, self._initial_workflow_check)
 
     def check_cloud_and_update_workflow(self):
+        """Update the workflow and, without CloudCompare, its own interface."""
+        result = self._check_cloud_and_update_workflow()
+        if STANDALONE:
+            self._update_standalone_state()
+        return result
+
+    def _check_cloud_and_update_workflow(self):
         """Inspects active point cloud state and enforces smart workflow dependencies."""
         cloud = self.get_selected_cloud(verbose=False)
 
@@ -3445,10 +3476,12 @@ class DSEMainApp(
                 "log.hsv_export_created", name=coloured.getName(),
                 count=len(points), space="{} / {}".format(colour_space, selected_space)
             ))
-            messagebox.showinfo(
-                self.tr("colour.title"),
-                self.tr("gui.export_hsv_done"), parent=self.root
-            )
+            # The standalone program already shows the result in the 3D view.
+            if not dse_host.STANDALONE:
+                messagebox.showinfo(
+                    self.tr("colour.title"),
+                    self.tr("gui.export_hsv_done"), parent=self.root
+                )
         except Exception as exc:
             self.log(self.tr("log.hsv_export_error", error=exc))
             messagebox.showerror(
@@ -4902,6 +4935,8 @@ class DSEMainApp(
                     meshes=mesh_count, clouds=cloud_count, skipped=skipped
                 )
             )
+        elif dse_host.STANDALONE:
+            self.log(self.tr("dialog.facets_done"))
         else:
             messagebox.showinfo(
                 dialog_title,

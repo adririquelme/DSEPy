@@ -6,6 +6,8 @@ import tkinter as tk
 
 import matplotlib.pyplot as plt
 
+import dse_host
+
 
 class _ConfigurationMixin:
     def _settings_path(self):
@@ -69,6 +71,10 @@ class _ConfigurationMixin:
             "report_folder": self.report_meta["folder"],
             "report_formats": self.report_meta["formats"],
         }
+        if dse_host.STANDALONE:
+            # These options do not exist here: keep those of the plugin.
+            for key in ("create_clouds", "export_family_clouds"):
+                data[key] = self.saved_method.get(key, 1)
         folder, path = self._settings_path()
         if folder:
             os.makedirs(folder, exist_ok=True)

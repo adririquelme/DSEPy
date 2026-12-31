@@ -1,0 +1,4 @@
+# Libraries of the standalone program (python dsepy.py) and of its executable.
+-r requirements.txt
+colorcet
+pyvista

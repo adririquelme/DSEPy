@@ -950,8 +950,12 @@ def write_scalar_field_cpp(cloud, name, values):
         raise RuntimeError(_tr("error.scalar_field_create", name=name))
 
     sf = cloud.getScalarField(sf_idx)
-    for point_index in range(values.size):
-        sf.setValue(point_index, float(values[point_index]))
+    if hasattr(sf, "setValues"):
+        # Standalone program: the field is a NumPy array.
+        sf.setValues(values)
+    else:
+        for point_index in range(values.size):
+            sf.setValue(point_index, float(values[point_index]))
 
     sf.computeMinAndMax()
     return sf_idx, sf

@@ -10,6 +10,6 @@ matplotlib
 Pillow
 scikit-learn>=1.3.0  # Spectral clustering (K-means, silhouette) and HDBSCAN in Step 3
 
-# Optional packages:
+# Optional packages (required by the standalone program, see dsepy.py):
 # colorcet  - additional scientific colour maps
 # pyvista   - interactive 3D normal/sphere visualisation

@@ -3,10 +3,15 @@
 import tkinter as tk
 from tkinter import ttk
 
+import dse_host
+
 
 class _TranslationMixin:
     def tr(self, key, **values):
         template=self.i18n.get(key,default=key)
+        if dse_host.STANDALONE:
+            # Some messages mention CloudCompare in the plugin.
+            template=self.i18n.get(key+".standalone",default=template)
         try: return template.format(**values)
         except (KeyError,IndexError,ValueError): return template
 
