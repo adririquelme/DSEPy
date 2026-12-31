@@ -51,7 +51,6 @@ Some stable CloudCompare `pycc` runtimes expose `hasNormals()` but not a Python 
 Check:
 
 - density/bin resolution;
-- bandwidth;
 - minimum separation angle;
 - maximum number of poles;
 - the quality and orientation consistency of the input normals.
@@ -78,7 +77,8 @@ Check that:
 
 - the corresponding JSON file exists in `locales/`;
 - the file is valid UTF-8;
-- its message-key structure matches `en.json`.
+- its `code` is the code of that language and its message keys match `en.json`;
+- its code is included in `READY_LANGUAGES`, in `i18n.py`. Only complete translations are offered in the menu.
 
 DSEPy keeps `en.json` as the reference message structure.
 
@@ -101,6 +101,10 @@ in the DSEPy/plugin directory. The log records the same translated messages show
 ## Settings are behaving unexpectedly
 
 DSEPy stores GUI/method settings locally. If a stale setting is suspected, close DSEPy and inspect/remove the local `settings.json` file, then restart and reconfigure the method.
+
+## Normal Spacing and Persistence are disabled
+
+Both tools need parallel planes within each set. Run Stage 3 again with **Fix Orientation** enabled.
 
 ## Cluster facets cannot be created
 

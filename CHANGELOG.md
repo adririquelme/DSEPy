@@ -2,10 +2,29 @@
 
 All notable changes to DSEPy are documented in this file.
 
-## [Unreleased] - 1.0.4beta
+## [1.0.4] - 2026-12-31
 
 ### Fixed
 
+- Normal Colour Optimisation: orientation colours were rotated 180 degrees with
+  respect to the stereonet and to the colours of Step 1. Clouds exported from
+  that window with earlier versions show the opposite hue.
+- Persistence along dip and strike was measured on the wrong axes for planes
+  dipping less than about 26 degrees. Maximum persistence and area were not
+  affected.
+- Edited and added poles take their density from the projection and space of
+  the density plot, and the rotated density is recomputed after optimising again.
+- Facets and exported clouds keep the global shift of the source cloud.
+- The projection and density style are kept after changing the language.
+- Persistence results can be exported in any language.
+- Normal spacing with "All" continues when a set has no spacing values.
+- Cancel stops the DS classification before the cloud is modified.
+- Zero or non-finite normals are no longer drawn as vertical planes.
+- Invalid Step 1 parameters are reported to the user.
+- The block size section is only listed in the report with three or more sets.
+- HDBSCAN Min Samples is restored between sessions.
+- Buttons under the principal poles are no longer clipped when DSEPy opens.
+- The CloudCompare plugin starts DSEPy from any installation folder.
 - Detect CloudCompare `pycc` point-cloud colour APIs at runtime. Facets with a
   uniform colour now work with runtimes exposing only `setColor`, while
   multicolour point copies report when the installed Python Runtime lacks
@@ -18,6 +37,13 @@ All notable changes to DSEPy are documented in this file.
 
 ### Changed
 
+- Spacing and persistence are only available when Step 3 was computed with a
+  fixed orientation.
+- The facet colormap is selected in Step 3; the Settings menu was removed.
+- Catalan, French, German, Italian and Portuguese translations were completed.
+  The other languages are hidden until their translation is finished.
+- The "Mode" column was removed from the spacing results of the report: it always
+  showed the minimum spacing.
 - The default DBSCAN k-th neighbour changed from 4 to 5. The remaining
   requested defaults are k-sigma 2.0, minPts 4, minimum cluster size 100 and
   coplanarity merge factor 1.5.

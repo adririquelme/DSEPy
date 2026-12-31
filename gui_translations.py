@@ -13,6 +13,27 @@ class _TranslationMixin:
     def tx(self, text):
         return self.i18n.get(text,default=text)
 
+    def _canonical_choice(self, value, keys, default):
+        """Map a displayed option, in any language, to its internal name.
+
+        ``keys`` maps translation keys to internal names. All catalogs are
+        searched because the control may still show the previous language.
+        """
+        if value in keys.values():
+            return value
+        for key, internal in keys.items():
+            if value == self.tx(key):
+                return internal
+        for catalog in self.i18n.catalogs.values():
+            for key, internal in keys.items():
+                if value == catalog.get(key):
+                    return internal
+        return default
+
+    def _is_cancel_message(self, message):
+        """Tell a user cancellation from an error in any interface language."""
+        return bool(message) and message == self.tr("cancel.user")
+
     def _refresh_action_labels(self):
         """Apply compact icons and localized descriptive button text."""
         labels = {
@@ -61,9 +82,7 @@ class _TranslationMixin:
             self.log_frame.configure(text=" " + self.tr("gui.execution_log") + " ")
         if hasattr(self, "pole_space_combo"):
             current_space = self._canonical_pole_space()
-            self.pole_space_combo.configure(values=(
-                self.tx("poles.source.original"), self.tx("poles.source.rotated")
-            ))
+            self._refresh_pole_space_options()
             self.pole_space_combo.set({
                 "original": self.tx("poles.source.original"),
                 "rotated": self.tx("poles.source.rotated"),
@@ -200,7 +219,6 @@ class _TranslationMixin:
         """Refresh labels and the available-language list after each reload."""
         try:
             self.menu_bar.entryconfig(self.tools_menu_index, label=self.tx("Tools"))
-            self.menu_bar.entryconfig(self.settings_menu_index, label=self.tx("Settings"))
             self.menu_bar.entryconfig(self.language_menu_index, label=self._language_menu_label())
             self.menu_bar.entryconfig(self.about_menu_index, label=self.tx("About"))
             self.tools_menu.entryconfig(0, label=self.tx("Normal Colour Optimisation..."))

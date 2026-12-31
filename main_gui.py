@@ -11,7 +11,7 @@ import webbrowser
 from datetime import datetime
 
 # Single source of truth for the DSEPy version. Change this value only when releasing a new version.
-DSE_VERSION = "1.0.4b"
+DSE_VERSION = "1.0.4"
 # Keep the software citation year aligned with the published DSEPy version.
 DSE_RELEASE_YEAR = 2026
 
@@ -233,6 +233,7 @@ class DSEMainApp(
         self.i18n = I18nManager(plugins_dir, default_language="en")
         stereonet.set_translator(self.tr)
         colour_opt.set_translator(self.tr)
+        spectral.set_translator(self.tr)
         self.language = self.i18n.language
         self.facet_colormap = "turbo"
         self.saved_method = self._load_method_settings()
@@ -299,6 +300,11 @@ class DSEMainApp(
         self._refresh_action_labels()
         self._rebuild_icon_action_rows_v030()
         self._apply_icons_v030()
+        for block in (
+                self.lbl_cloud_status, self.grp_step1, self.grp_step2, self.grp_step3,
+                self.v030_block1, self.v030_block2, self.v030_block3):
+            block.bind("<Configure>", self._layout_left_panel, add="+")
+        self.root.after_idle(self._layout_left_panel)
         self._install_tooltips()
         self._install_context_help_recursive(self.root)
         self.set_language(self.language)
@@ -360,11 +366,7 @@ class DSEMainApp(
             dialog.grab_set()
             dialog.resizable(False, False)
 
-            message = (
-                f"The language has been changed to {language_name}.\n\n"
-                "Please restart DSEPy to apply the new language "
-                "to all menus, options and interface elements."
-            )
+            message = self.tr("language.restart_message", language=language_name)
 
             tk.Label(
                 dialog, text=message, justify="left", padx=20, pady=20,
@@ -387,12 +389,12 @@ class DSEMainApp(
                 self.root.destroy()
 
             tk.Button(
-                button_frame, text="Continue",
+                button_frame, text=self.tr("language.continue"),
                 command=continue_without_restart, width=16,
             ).pack(side="left", padx=5)
 
             tk.Button(
-                button_frame, text="Close and restart",
+                button_frame, text=self.tr("language.close"),
                 command=close_and_restart, width=16,
             ).pack(side="left", padx=5)
 
@@ -429,55 +431,43 @@ class DSEMainApp(
         return self.language
 
     def _canonical_projection(self):
-        value = self.proj_combo.get()
-        labels = {
-            self.tx("projection.equal_angle"): "Equal-angle",
-            self.tx("projection.equal_area"): "Equal-area",
-            self.tx("projection.equal_proportion"): "Equal-proportion",
-        }
-        return labels.get(value, value)
+        return self._canonical_choice(self.proj_combo.get(), {
+            "projection.equal_angle": "Equal-angle",
+            "projection.equal_area": "Equal-area",
+            "projection.equal_proportion": "Equal-proportion",
+        }, "Equal-angle")
 
     def _canonical_density_style(self):
-        value = self.style_combo.get()
-        labels = {
-            self.tx("gui.contour_lines"): "Contour Lines",
-            self.tx("gui.filled_contours"): "Filled Contours",
-        }
-        return labels.get(value, value)
+        return self._canonical_choice(self.style_combo.get(), {
+            "gui.contour_lines": "Contour Lines",
+            "gui.filled_contours": "Filled Contours",
+        }, "Contour Lines")
 
     def _canonical_pole_space(self):
         value = self.pole_space_var.get() if hasattr(self, "pole_space_var") else "original"
-        return {
-            self.tx("poles.source.original"): "original",
-            self.tx("poles.source.rotated"): "rotated",
-            "original": "original",
-            "rotated": "rotated",
-        }.get(value, value)
+        return self._canonical_choice(value, {
+            "poles.source.original": "original",
+            "poles.source.rotated": "rotated",
+        }, "original")
 
     def _canonical_facet_type(self):
         value = self.facet_type_var.get() if hasattr(self, "facet_type_var") else "convex"
-        return {
-            self.tx("facet.type.convex"): "convex",
-            self.tx("facet.type.disk"): "disk",
-            self.tx("facet.type.ellipse"): "ellipse",
-            self.tx("facet.type.rectangle"): "rectangle",
-            "convex": "convex", "disk": "disk", "ellipse": "ellipse", "rectangle": "rectangle",
-        }.get(value, value)
+        return self._canonical_choice(value, {
+            "facet.type.convex": "convex",
+            "facet.type.disk": "disk",
+            "facet.type.ellipse": "ellipse",
+            "facet.type.rectangle": "rectangle",
+        }, "convex")
 
     def _canonical_clustering_method(self):
-        value = self.clustering_method_var.get()
-        return {
-            self.tx("DBSCAN"): "DBSCAN",
-            self.tx("HDBSCAN"): "HDBSCAN",
-            "DBSCAN": "DBSCAN", "HDBSCAN": "HDBSCAN",
-        }.get(value, "DBSCAN")
+        return self._canonical_choice(
+            self.clustering_method_var.get(),
+            {"DBSCAN": "DBSCAN", "HDBSCAN": "HDBSCAN"}, "DBSCAN")
 
     def _canonical_hdbscan_selection(self):
-        value = self.hdbscan_selection_var.get()
-        return {
-            self.tx("EOM"): "EOM", self.tx("Leaf"): "Leaf",
-            "EOM": "EOM", "Leaf": "Leaf",
-        }.get(value, "EOM")
+        return self._canonical_choice(
+            self.hdbscan_selection_var.get(),
+            {"EOM": "EOM", "Leaf": "Leaf"}, "EOM")
 
     def _update_clustering_controls(self, event=None):
         use_dbscan = self._canonical_clustering_method() == "DBSCAN"
@@ -560,73 +550,20 @@ class DSEMainApp(
             if final_startup_check:
                 self._startup_selection_pending = False
 
-    def show_settings(self):
-        try:
-            self.i18n.reload()
-        except Exception as exc:
-            self.log(
-                "Warning: could not reload i18n catalogs: "
-                "{}: {}".format(type(exc).__name__, exc)
-            )
-        dialog = tk.Toplevel(self.root)
-        dialog.title(self.tx("Settings"))
-        dialog.transient(self.root)
-        dialog.resizable(True, True)
-        dialog.attributes("-topmost", True)
-        dialog.grab_set()
-
-        # Button bar pinned to the bottom of the window FIRST, so it is
-        # always visible regardless of how tall the content above ends
-        # up being (and regardless of manual resizing).
-        button_bar = ttk.Frame(dialog, padding=(14, 8))
-        button_bar.pack(side=tk.BOTTOM, fill=tk.X)
-
-        body = ttk.Frame(dialog, padding=14)
-        body.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
-        body.columnconfigure(1, weight=1)
-
-        tk.Label(body, text=self.tx("Facet colormap:")).grid(row=0, column=0, padx=(0, 12), pady=8, sticky=tk.W)
-        cmap = tk.StringVar(value=self.facet_colormap)
+    @staticmethod
+    def _facet_colormap_names():
         names = ["viridis", "plasma", "inferno", "magma", "cividis", "turbo", "rainbow", "gist_rainbow", "Spectral", "hsv"]
         if _COLORCET_AVAILABLE:
-            cet_names = sorted(n for n in plt.colormaps() if n.startswith("cet_"))
-            names.extend(cet_names)
-        ttk.Combobox(body, textvariable=cmap, values=names, state="readonly", width=34).grid(row=0, column=1, pady=8, sticky="ew")
+            names.extend(sorted(n for n in plt.colormaps() if n.startswith("cet_")))
+        return names
 
-        diagnostics = None
-        try:
-            diagnostics = self.i18n.diagnostics()
-        except Exception as exc:
-            self.log(
-                "Warning: could not read i18n diagnostics: "
-                "{}: {}".format(type(exc).__name__, exc)
-            )
-
-        if diagnostics:
-            status = "Locales: {} | {}".format(
-                ", ".join(diagnostics.get("available") or []) or "none",
-                diagnostics.get("locales_dir", "")
-            )
-            tk.Label(body, text=status, fg="#555555", anchor=tk.W, justify=tk.LEFT, wraplength=560).grid(row=1, column=0, columnspan=2, pady=(6, 2), sticky="ew")
-            if diagnostics.get("errors"):
-                tk.Label(body, text=diagnostics["errors"][0], fg="#9b2226", anchor=tk.W, justify=tk.LEFT, wraplength=560).grid(row=2, column=0, columnspan=2, pady=2, sticky="ew")
-
-        def apply():
-            self.facet_colormap = cmap.get() or "turbo"
-            self._save_method_settings()
-            dialog.destroy()
-
-        tk.Button(button_bar, text=self.tx("Apply"), command=apply, bg="#d1e7dd").pack(side=tk.RIGHT, ipadx=24, ipady=3)
-
-        dialog.update_idletasks()
-        width = min(680, max(500, dialog.winfo_reqwidth()))
-        height = min(700, max(230, dialog.winfo_reqheight()))
-        dialog.geometry("{}x{}".format(width, height))
-        dialog.minsize(width, height)
+    def _on_facet_colormap_selected(self, _event=None):
+        self.facet_colormap = self.facet_colormap_var.get() or "turbo"
+        self._warned_bad_colormap = False
 
     def _build_menu(self):
-        """Build the compact top bar: Tools, Settings, language and About."""
-        self.menu_bar = tk.Menu(self.root)
+        """Build the compact top bar: Tools, language and About."""
+        self.menu_bar = tk.Menu(self.root, tearoff=0)
 
         self.tools_menu = tk.Menu(self.menu_bar, tearoff=0)
         self.tools_menu.add_command(label=self.tx("Normal Colour Optimisation..."), command=self.open_normal_colour_optimisation, state=tk.DISABLED)
@@ -649,16 +586,13 @@ class DSEMainApp(
         self.tools_menu_index = 0
         self.menu_bar.add_cascade(label=self.tx("Tools"), menu=self.tools_menu)
 
-        self.settings_menu_index = 1
-        self.menu_bar.add_command(label=self.tx("Settings"), command=self.show_settings)
-
         self.language_menu_var = tk.StringVar(value=self.language)
         self.language_menu = tk.Menu(self.menu_bar, tearoff=0)
-        self.language_menu_index = 2
+        self.language_menu_index = 1
         self.menu_bar.add_cascade(label=self._language_menu_label(), menu=self.language_menu)
         self._rebuild_language_menu()
 
-        self.about_menu_index = 3
+        self.about_menu_index = 2
         self.menu_bar.add_command(label=self.tx("About"), command=self.show_about)
         self.root.config(menu=self.menu_bar)
 
@@ -755,7 +689,22 @@ class DSEMainApp(
         right_frame = ttk.Frame(self.main_paned)
         self.main_paned.add(left_outer, weight=1)
         self.main_paned.add(right_frame, weight=1)
-        self.root.after_idle(lambda: self.main_paned.sashpos(0, 540))
+
+        def _place_initial_sash(event):
+            # Before the window is mapped the paned area has no real width and
+            # Tk would clamp the sash, so wait for the first real size.
+            if event.width > 200:
+                self.main_paned.unbind("<Configure>", sash_binding)
+                self.root.after_idle(_split_panels)
+
+        def _split_panels():
+            # Give the left panel its full width without cropping the pole
+            # editing buttons on the right, whose size depends on the language.
+            right_width = self.poles_frame.winfo_reqwidth() + 24
+            available = self.main_paned.winfo_width() - right_width
+            self.main_paned.sashpos(0, max(380, min(540, available)))
+
+        sash_binding = self.main_paned.bind("<Configure>", _place_initial_sash, add="+")
 
         # The workflow panel scrolls vertically when the window is too short,
         # so the window height is not limited by its natural height.
@@ -789,6 +738,9 @@ class DSEMainApp(
 
         left_canvas.bind("<Configure>", _layout_left_panel)
         left_frame.bind("<Configure>", _layout_left_panel)
+        # The canvas fixes the panel height, so left_frame gets no event when
+        # its contents grow (icons, translated texts). Its blocks do.
+        self._layout_left_panel = _layout_left_panel
         left_canvas.bind("<Enter>", lambda _e: left_canvas.bind_all("<MouseWheel>", _left_mousewheel))
         left_canvas.bind("<Leave>", lambda _e: left_canvas.unbind_all("<MouseWheel>"))
         left_frame.bind("<Enter>", lambda _e: left_canvas.bind_all("<MouseWheel>", _left_mousewheel))
@@ -798,7 +750,7 @@ class DSEMainApp(
         # LEFT PANEL: THREE-STEP WORKFLOW
         # ---------------------------------------------------------
         style = ttk.Style(self.root)
-        style.configure("DSE.TNotebook.Tab", padding=(16, 8), font=("Segoe UI", 9, "bold"))
+        style.configure("DSE.TNotebook.Tab", padding=(8, 8), font=("Segoe UI", 9, "bold"))
         style.configure("DSE.TLabelframe.Label", font=("Segoe UI", 9, "bold"))
 
         # Step 0: Cloud Check Header
@@ -812,6 +764,8 @@ class DSEMainApp(
             font=("Segoe UI", 9, "bold"), bg="#e9ecef", fg="#495057",
             anchor=tk.W, justify=tk.LEFT, wraplength=370, padx=8, pady=7
         )
+        self.lbl_cloud_status.bind("<Configure>", lambda event: (
+            self.lbl_cloud_status.configure(wraplength=max(120, event.width - 20))))
         self.lbl_cloud_status.grid(
             row=0, column=0, sticky="nsew", padx=(2, 6), pady=2
         )
@@ -858,7 +812,7 @@ class DSEMainApp(
         self.pole_space_var = tk.StringVar(master=self.root, value="original")
         self.pole_space_combo = ttk.Combobox(
             f_space, textvariable=self.pole_space_var,
-            values=("original", "rotated"), state="disabled", width=18
+            values=("original",), state="disabled", width=18
         )
         self.pole_space_combo.pack(side=tk.RIGHT, padx=5)
         self.add_tooltip(self.pole_space_combo, "tip.poles.source")
@@ -1156,6 +1110,17 @@ class DSEMainApp(
             state="readonly", width=14
         )
         self.facet_type_combo.pack(side=tk.RIGHT)
+        colormap_options = tk.Frame(self.facet_export)
+        colormap_options.pack(fill=tk.X, padx=5, pady=(3, 1))
+        tk.Label(colormap_options, text=self.tr("Facet colormap:")).pack(side=tk.LEFT)
+        self.facet_colormap_var = tk.StringVar(value=self.facet_colormap)
+        self.facet_colormap_combo = ttk.Combobox(
+            colormap_options, textvariable=self.facet_colormap_var,
+            values=self._facet_colormap_names(), state="readonly", width=14
+        )
+        self.facet_colormap_combo.pack(side=tk.RIGHT)
+        self.facet_colormap_combo.bind(
+            "<<ComboboxSelected>>", self._on_facet_colormap_selected)
         self.btn_facets = tk.Button(
             self.facet_export, text=self.tr("Create Cluster Facets"),
             command=self.create_cluster_facets, bg="#d1ecf1", height=2,
@@ -1623,6 +1588,7 @@ class DSEMainApp(
                 self.optimised_colour_evaluations = 0
                 self.optimised_colour_iterations = 0
                 self.optimised_colour_seconds = 0.0
+                self._invalidate_rotated_density()
                 self._record_colour_report(result, variables, normals, manual=True)
                 self._pending_colour_state = {
                     "manual": True,
@@ -1641,6 +1607,7 @@ class DSEMainApp(
                 for button in (btn_poles, btn_density, btn_export):
                     button.configure(state=tk.NORMAL)
                 if self.pole_space_var is not None:
+                    self._refresh_pole_space_options()
                     self.pole_space_combo.configure(state="readonly")
                 self.log(self.tr(
                     "log.colour.manual_angles", angles=angles_text,
@@ -1855,12 +1822,14 @@ class DSEMainApp(
                 self.optimised_colour_evaluations = int(result.evaluations)
                 self.optimised_colour_iterations = int(result.iterations)
                 self.optimised_colour_seconds = float(result.seconds)
+                self._invalidate_rotated_density()
                 self._record_colour_report(result, variables, normals, manual=False)
                 self._pending_colour_state = {
                     "manual": False,
                     "params": {key: var.get() for key, var in variables.items()}}
                 self._save_cloud_state("colour", cloud)
                 if self.pole_space_var is not None:
+                    self._refresh_pole_space_options()
                     self.pole_space_combo.configure(state="readonly")
                 populate_result_table(result.angles)
                 update_dip_histogram(result.angles)
@@ -1967,6 +1936,7 @@ class DSEMainApp(
                     source_name = cloud.getName()
                 except Exception:
                     source_name = "Cloud"
+                self._copy_global_shift(cloud, coloured)
                 coloured.setName("{} - {} - {}".format(
                     source_name, self.tr("colour.copy_suffix"),
                     variables["space"].get()
@@ -2119,6 +2089,7 @@ class DSEMainApp(
                     translator=self.tr
                 )
                 results = []
+                skipped = []
                 family_count = len(selected)
                 for family_position, family_id in enumerate(selected):
                     family_start = 100.0 * family_position / family_count
@@ -2140,9 +2111,17 @@ class DSEMainApp(
                         )
                         results.append(result)
                     except ValueError as exc:
-                        if str(exc) == self.tr("error.two_planes_required"):
-                            continue
-                        raise
+                        if str(exc) not in (
+                                self.tr("error.two_planes_required"),
+                                self.tr("error.no_spacing_values")):
+                            raise
+                        # This family has no spacing; the others can go on.
+                        skipped.append(str(exc))
+                        self.log(self.tr(
+                            "log.spacing_family_skipped",
+                            family=family_id, reason=exc))
+                if not results:
+                    raise ValueError("\n".join(dict.fromkeys(skipped)))
                 progress_dialog.update_progress(100, self.tx(self.tr("gui.normal_spacing_completed")))
                 self._record_spacing_report(cloud, results, {
                     "family": family.get(), "bandwidth": float(bandwidth.get()),
@@ -2312,7 +2291,7 @@ class DSEMainApp(
                 folder = filedialog.askdirectory(parent=dialog) if export.get() else None
                 if export.get() and not folder: return
                 if folder:
-                    with open(os.path.join(folder, "persistence-report.txt"), "w", encoding="ascii") as stream:
+                    with open(os.path.join(folder, "persistence-report.txt"), "w", encoding="utf-8") as stream:
                         stream.write("\t".join([self.tx("DS"), self.tx("Plane"), self.tx("Clusters"), self.tx("D"), self.tx("Points"), self.tx("P_dip"), self.tx("P_strike"), self.tx("P_max"), self.tx("Area")]) + "\n")
                         for r in rows:
                             stream.write(f"{r['family_id']}\t{r['plane_id']}\t{','.join(map(str, r['cluster_ids']))}\t{r['D']:.8g}\t{r['n_points']}\t{r['p_dip']:.8g}\t{r['p_strike']:.8g}\t{r['p_max']:.8g}\t{r['area']:.8g}\n")
@@ -2523,11 +2502,11 @@ class DSEMainApp(
                 if percent - last_logged[0] >= 10 or percent >= 100:
                     last_logged[0] = percent
                     self.log(f"  [Spectral {percent:3.0f}%] {message}")
-                return progress_dialog.update_progress(percent, self.tx(message))
+                return progress_dialog.update_progress(percent, message)
 
             start = time.perf_counter()
             try:
-                on_progress(0, "Reading normals")
+                on_progress(0, self.tx("Reading normals"))
                 normals = stereonet.get_cloud_normals(cloud)
                 lengths = np.linalg.norm(normals, axis=1)
                 valid = np.isfinite(normals).all(axis=1) & (lengths > np.finfo(float).eps)
@@ -2547,7 +2526,7 @@ class DSEMainApp(
                 self.log(self.tx("Spectral clustering cancelled."))
                 return
             except ImportError:
-                messagebox.showerror(self.tx("Error"), "scikit-learn is required.", parent=dialog)
+                messagebox.showerror(self.tx("Error"), self.tr("spectral.sklearn_required"), parent=dialog)
                 return
             except Exception as exc:
                 messagebox.showerror(self.tx("Error"), str(exc), parent=dialog)
@@ -2562,7 +2541,8 @@ class DSEMainApp(
             silhouette = "" if result.silhouette is None else f", silhouette={result.silhouette:.3f}"
             status_var.set(
                 f"K={k}, sigma={result.sigma:g}{silhouette}, "
-                f"{len(unit)} poles ({len(result.labels)} in spectral step), {space_name}"
+                + self.tr("spectral.status", poles=len(unit),
+                          sampled=len(result.labels), space=space_name)
             )
             self.log(f"[Spectral] {status_var.get()} ({time.perf_counter() - start:.2f} s)")
 
@@ -2584,11 +2564,10 @@ class DSEMainApp(
                     orient.append((dd, dp))
                     cells = (f"{dd:.1f}", f"{dp:.1f}", f"{(dd + 180.0) % 360.0:.1f}", f"{90.0 - dp:.1f}")
                 table.insert("", tk.END, values=(f"S{c + 1}", count, f"{percent:.1f}") + cells)
-                self.log(
-                    f"[Spectral] S{c + 1}: {count} poles ({percent:.1f}%), "
-                    f"dip dir/dip = {cells[0]}/{cells[1]}, "
-                    f"pole trend/plunge = {cells[2]}/{cells[3]}"
-                )
+                self.log("[Spectral] " + self.tr(
+                    "log.spectral_set", index=c + 1, count=count,
+                    percent=f"{percent:.1f}", dipdir=cells[0], dip=cells[1],
+                    trend=cells[2], plunge=cells[3]))
 
             plot_result(self._canonical_projection(), unit, labels,
                         result.mean_vectors, orient, k, space_name,
@@ -2637,7 +2616,7 @@ class DSEMainApp(
                 info["bbox_min"] = [float(v) for v in finite.min(axis=0)]
                 info["bbox_max"] = [float(v) for v in finite.max(axis=0)]
             except Exception as exc:
-                self.log("Report: bounding box not computed ({})".format(exc))
+                self.log(self.tr("log.report_bbox_failed", exc=exc))
         self.report_records["cloud"] = info
 
     def _record_colour_report(self, result, variables, normals, manual):
@@ -2658,7 +2637,8 @@ class DSEMainApp(
                 "normals_sample": report_generator.subsample_points(normals)[0],
             }
         except Exception as exc:
-            self.log("Report: colour optimisation not recorded ({})".format(exc))
+            self.log(self.tr(
+                "log.report_not_recorded", section=self.tr("report.sec.colour"), exc=exc))
 
     def _record_step1_report(self, cloud, projection, bins_level, grid_res,
                              min_angle, max_poles, space, pole_coordinates,
@@ -2683,7 +2663,8 @@ class DSEMainApp(
                 },
             }
         except Exception as exc:
-            self.log("Report: Step 1 not recorded ({})".format(exc))
+            self.log(self.tr(
+                "log.report_not_recorded", section=self.tr("report.sec.step1"), exc=exc))
 
     def _record_step2_report(self, cloud, stats, cone):
         try:
@@ -2701,7 +2682,8 @@ class DSEMainApp(
             for key in ("step3", "spacing", "persistence"):
                 self.report_records.pop(key, None)
         except Exception as exc:
-            self.log("Report: Step 2 not recorded ({})".format(exc))
+            self.log(self.tr(
+                "log.report_not_recorded", section=self.tr("report.sec.step2"), exc=exc))
 
     def _record_step3_report(self, cloud, method, stats, results, params):
         try:
@@ -2724,7 +2706,8 @@ class DSEMainApp(
             for key in ("spacing", "persistence"):
                 self.report_records.pop(key, None)
         except Exception as exc:
-            self.log("Report: Step 3 not recorded ({})".format(exc))
+            self.log(self.tr(
+                "log.report_not_recorded", section=self.tr("report.sec.step3"), exc=exc))
 
     def _record_spacing_report(self, cloud, results, params):
         try:
@@ -2742,7 +2725,8 @@ class DSEMainApp(
                 "revision": self.poles_revision,
             }
         except Exception as exc:
-            self.log("Report: spacing not recorded ({})".format(exc))
+            self.log(self.tr(
+                "log.report_not_recorded", section=self.tr("report.sec.spacing"), exc=exc))
 
     def _record_persistence_report(self, cloud, rows, summaries, params):
         try:
@@ -2752,7 +2736,8 @@ class DSEMainApp(
                 "summaries": list(summaries), "revision": self.poles_revision,
             }
         except Exception as exc:
-            self.log("Report: persistence not recorded ({})".format(exc))
+            self.log(self.tr(
+                "log.report_not_recorded", section=self.tr("report.sec.persistence"), exc=exc))
 
     def _collect_report_data(self):
         """Assemble the report data, dropping results that are out of date."""
@@ -3021,6 +3006,7 @@ class DSEMainApp(
         self._set_poles_status("empty")
         if self.pole_space_var is not None:
             self.pole_space_var.set(self.tx("poles.source.original"))
+            self._refresh_pole_space_options()
 
         self.update_table_view()
         self._update_pairwise_angles()
@@ -3106,8 +3092,8 @@ class DSEMainApp(
         has_current_js = has_js_field and self._js_is_current()
         has_cluster_analysis = bool(self.cluster_planes_results)
 
-        # Normal Spacing and Persistence require cluster analysis to be completed AND cloud to have DS and cl fields
-        cluster_tools_state = tk.NORMAL if (has_js_field and has_cl_field and has_cluster_analysis) else tk.DISABLED
+        # Normal Spacing and Persistence require a cluster analysis computed with fixed orientation
+        cluster_tools_state = tk.NORMAL if self._parallel_plane_tools_ready(has_js_field, has_cl_field) else tk.DISABLED
 
         self.tools_menu.entryconfig(0, state=tk.NORMAL if has_normals else tk.DISABLED)
         self.tools_menu.entryconfig(1, state=tk.NORMAL if has_normals else tk.DISABLED)
@@ -3201,6 +3187,13 @@ class DSEMainApp(
                 state="readonly" if enabled else "disabled"
             )
         self._set_workflow_tab_state(self.step1_tab, enabled)
+
+    def _refresh_pole_space_options(self):
+        """Offer the rotated space only when there is a colour rotation."""
+        keys = ["poles.source.original"]
+        if self.optimised_colour_rotation is not None:
+            keys.append("poles.source.rotated")
+        self.pole_space_combo.configure(values=[self.tx(key) for key in keys])
 
     def _set_step2_state(self, enabled):
         state = tk.NORMAL if enabled else tk.DISABLED
@@ -3412,12 +3405,13 @@ class DSEMainApp(
                 rgb = np.full((len(normals), 3), 128, dtype=np.uint8)
                 rgb[valid] = rgb_valid
             else:
+                # Points without a valid normal are grey, as in the rotated space.
                 x, y = stereonet.project_poles(cloud, projection=projection)
-                rgb = colour_opt.colours_from_projected_poles(
+                valid = stereonet.valid_normal_mask(normals)
+                rgb = np.full((len(normals), 3), 128, dtype=np.uint8)
+                rgb[valid] = colour_opt.colours_from_projected_poles(
                     x, y, colour_space=colour_space, lightness=lightness
                 )
-                if len(rgb) != len(points):
-                    raise ValueError(self.tr("colour.error.size_mismatch"))
 
             coloured = pycc.ccPointCloud(
                 points[:, 0], points[:, 1], points[:, 2]
@@ -3426,6 +3420,7 @@ class DSEMainApp(
                 source_name = cloud.getName()
             except Exception:
                 source_name = "Cloud"
+            self._copy_global_shift(cloud, coloured)
             coloured.setName(
                 "{} - {} - {} - {}".format(
                     source_name, self.tr("colour.copy_suffix"),
@@ -3511,13 +3506,17 @@ class DSEMainApp(
                 if cloud is not None:
                     self._ensure_density_cache(cloud)
             except Exception as exc:
-                self.log("Restored state: density could not be computed ({})".format(exc))
+                self.log(self.tr("log.state_density_failed", exc=exc))
         if not self.cached_density_grids:
             messagebox.showwarning(
                 self.tx("Density"),
                 self.tr("dialog.calc_density_first")
             )
             return
+        if self._use_rotated_pole_space():
+            cloud = self.get_selected_cloud(verbose=False)
+            if cloud is not None:
+                self._ensure_rotated_density(cloud)
         self.refresh_plot()
         self.log(
             self.tr("log.displayed_cached_density")
@@ -3530,10 +3529,18 @@ class DSEMainApp(
             return
 
         projection = self._canonical_projection()
-        bins_level = int(self.spin_bins.get())
+        try:
+            bins_level = int(self.spin_bins.get())
+            min_angle = float(self.spin_angle.get())
+            max_poles = int(self.spin_maxpoles.get())
+            if not (4 <= bins_level <= 12 and 0.0 <= min_angle <= 90.0
+                    and max_poles >= 1):
+                raise ValueError
+        except ValueError:
+            messagebox.showerror(
+                self.tx("Error"), self.tr("error.step1_parameters"))
+            return
         grid_res = 2**bins_level
-        min_angle = float(self.spin_angle.get())
-        max_poles = int(self.spin_maxpoles.get())
 
         operation_start = time.perf_counter()
         self.log(self.tr("log.step1_header"))
@@ -3646,8 +3653,14 @@ class DSEMainApp(
             translator=self.tr
         )
 
+        progress_dialog.lbl_title.config(
+            text=self.tx("DS Family Classification Progress"))
+        last_logged = [None]
+
         def progress_callback(percent, status_text):
-            self.log(f"  [JS] {self.tx(status_text)}")
+            if status_text != last_logged[0]:
+                last_logged[0] = status_text
+                self.log(f"  [DS] {self.tx(status_text)}")
             return progress_dialog.update_progress(percent, status_text)
 
         try:
@@ -3661,7 +3674,7 @@ class DSEMainApp(
             progress_dialog.close()
 
         if stats is None:
-            if "cancelled" in msg.lower():
+            if self._is_cancel_message(msg):
                 self.log(self.tr("log.classify_cancelled"))
                 messagebox.showinfo(self.tx("Cancelled"), self.tx("Process cancelled by user."))
             else:
@@ -3904,14 +3917,7 @@ class DSEMainApp(
                 target_sf.setColorScale(source_sf.getColorScale())
             except Exception:
                 pass
-            try:
-                shift = source_cloud.getGlobalShift()
-                family_cloud.setGlobalShift(
-                    float(shift[0]), float(shift[1]), float(shift[2])
-                )
-                family_cloud.setGlobalScale(source_cloud.getGlobalScale())
-            except Exception:
-                pass
+            self._copy_global_shift(source_cloud, family_cloud)
             family_cloud.setMetaData("DSE_Family", family_id)
             family_cloud.setMetaData("DSE_ActiveScalar", "Cluster id (cl)")
             group.addChild(family_cloud)
@@ -3977,6 +3983,8 @@ class DSEMainApp(
             return
 
         self._save_method_settings()
+        # Previous results are no longer valid: disable the tools that use them.
+        self.check_cloud_and_update_workflow()
         self.log(self.tr("log.step3_header"))
         self.log(self.tr("log.scalar_writer_backend"))
         self.log(self.tr(
@@ -4039,7 +4047,7 @@ class DSEMainApp(
             progress_dialog.close()
 
         if stats is None:
-            if stats_msg and "cancelled" in stats_msg.lower():
+            if self._is_cancel_message(stats_msg):
                 self.log(self.tr("log.clustering_cancelled"))
                 messagebox.showinfo(self.tx("Cancelled"), self.tx("Process cancelled by user."))
             else:
@@ -4067,11 +4075,12 @@ class DSEMainApp(
                     after=info['clusters_after_merge'], pts=info['pts'],
                     noise=info['raw_noise'],
                     rejected=info['rejected_points'],
-                    zero=info['zero_points']
+                    zero=info['zero_points'],
+                    seconds=f"{info['clustering_seconds']:.3f}"
                 ))
 
         if results is None:
-            if plane_msg and "cancelled" in plane_msg.lower():
+            if self._is_cancel_message(plane_msg):
                 self.log(self.tr("log.plane_calc_cancelled"))
                 messagebox.showinfo(self.tx("Cancelled"), self.tx("Process cancelled by user."))
             else:
@@ -4087,6 +4096,9 @@ class DSEMainApp(
         for stage_name, seconds in timings.items():
             self.log(self.tr("log.timing_stage", stage=self.tx(stage_name), seconds=seconds))
         self.cluster_planes_results = results
+        self.cluster_orientation_fixed = fix_orientation
+        if not fix_orientation:
+            self.log(self.tr("log.spacing_tools_disabled"))
         self._populate_cluster_fisher_tab(results)
         self._record_step3_report(
             cloud, clustering_method, stats, results,
@@ -4134,13 +4146,14 @@ class DSEMainApp(
             # The stored colormap name is not registered with matplotlib
             # (e.g. a leftover "cet_*" colorcet name from an old settings
             # file). Fall back to a safe default instead of failing every
-            # single cluster, and warn once so the user can fix Settings.
+            # single cluster, and warn once so the user can choose another.
             if not getattr(self, "_warned_bad_colormap", False):
                 self._warned_bad_colormap = True
                 self.log(
                     self.tr("gui.warning_colormap").format(self.facet_colormap)
                 )
             self.facet_colormap = "turbo"
+            self.facet_colormap_var.set(self.facet_colormap)
             cmap = plt.get_cmap(self.facet_colormap)
         red, green, blue, _ = cmap(position)
         return tuple(int(round(255 * value)) for value in (red, green, blue))
@@ -4612,6 +4625,7 @@ class DSEMainApp(
                         vertices_cc[:, 2]
                     )
 
+                    self._copy_global_shift(cloud, vertices)
                     vertices.setName(
                         f"J_{family_id_int}_"
                         f"CL_{cluster_id_int}_FacetVertices"
@@ -4774,6 +4788,7 @@ class DSEMainApp(
                             points_cc[:, 2]
                         )
 
+                        self._copy_global_shift(cloud, cluster_cloud)
                         cluster_cloud.setName(
                             f"J_{family_id_int}_"
                             f"CL_{cluster_id_int}_Cloud"
@@ -5288,12 +5303,7 @@ class DSEMainApp(
             messagebox.showerror(self.tx("Error"), self.tx("Dip must be between 0 and 90 degrees."))
             return
 
-        updated_pole = stereonet.create_pole_dict(
-            new_dipdir, new_dip,
-            projection=self._canonical_projection(),
-            X=self.cached_X, Y=self.cached_Y, Z=self.cached_Z,
-            idx=idx + 1
-        )
+        updated_pole = self._pole_from_table(new_dipdir, new_dip, idx + 1)
         self.principal_poles[idx] = updated_pole
         self.log(
             self.tr("log.pole_updated", index=idx + 1, dipdir=f"{new_dipdir:.1f}", dip=f"{new_dip:.1f}")
@@ -5355,12 +5365,7 @@ class DSEMainApp(
             return
 
         new_idx = len(self.principal_poles) + 1
-        new_pole = stereonet.create_pole_dict(
-            dipdir, dip,
-            projection=self._canonical_projection(),
-            X=self.cached_X, Y=self.cached_Y, Z=self.cached_Z,
-            idx=new_idx
-        )
+        new_pole = self._pole_from_table(dipdir, dip, new_idx)
         self.principal_poles.append(new_pole)
         self.log(
             self.tr("log.pole_added", index=new_idx, dipdir=f"{dipdir:.1f}", dip=f"{dip:.1f}", density=f"{new_pole['density']:.2f}")

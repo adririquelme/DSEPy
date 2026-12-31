@@ -1,4 +1,4 @@
-# DSEPy 1.0.2 core runtime dependencies
+# DSEPy core runtime dependencies
 #
 # Install these packages in the Python environment used by CloudCompare's
 # Python/pycc runtime. Do not install them into an unrelated system Python

@@ -427,6 +427,23 @@ def draw_stereonet(ax, projection="Equal-angle", labeled=1):
                 ax.plot(xmark, ymark, "k-", lw=0.7, zorder=7)
 
 
+def valid_normal_mask(normals):
+    """Return which normals are finite and different from zero."""
+    lengths = np.linalg.norm(np.asarray(normals, dtype=np.float64), axis=1)
+    return np.isfinite(lengths) & (lengths > np.finfo(float).eps)
+
+
+def _valid_unit_normals(normals):
+    """Return the unit normals without zero or non-finite vectors, and the mask.
+
+    A zero vector has no orientation: it would be drawn as a vertical plane.
+    """
+    normals = np.asarray(normals, dtype=np.float64)
+    valid = valid_normal_mask(normals)
+    unit = normals[valid]
+    return unit / np.linalg.norm(unit, axis=1)[:, None], valid
+
+
 def project_poles(cloud, projection="Equal-angle"):
     npts = cloud.size()
     if npts == 0:
@@ -435,7 +452,7 @@ def project_poles(cloud, projection="Equal-angle"):
     if not cloud_has_normals(cloud):
         raise RuntimeError(_tr("error.no_normals"))
 
-    normals = get_cloud_normals(cloud)
+    normals, _ = _valid_unit_normals(get_cloud_normals(cloud))
 
     dipdir, dip = f_vnorm2clar_v02(normals)
     xp, yp = f_clar2cart(dipdir, dip, projection=projection)
@@ -458,13 +475,13 @@ def project_poles_by_family(cloud, projection="Equal-angle"):
     if sf_idx < 0:
         raise RuntimeError(_tr("error.ds_field_missing_classify"))
 
-    normals = get_cloud_normals(cloud)
+    normals, valid = _valid_unit_normals(get_cloud_normals(cloud))
 
     dipdir, dip = f_vnorm2clar_v02(normals)
     xp, yp = f_clar2cart(dipdir, dip, projection=projection)
 
     sf = cloud.getScalarField(sf_idx)
-    js_vals = np.array(sf.asArray(), dtype=np.float32)
+    js_vals = np.array(sf.asArray(), dtype=np.float32)[valid]
 
     return xp, yp, js_vals
 
@@ -1026,10 +1043,9 @@ def classify_point_cloud_js(cloud, principal_poles, max_cone_angle_deg=30.0, pro
     """
     t_start = time.time()
 
-    def _report(pct, text):
-        if progress_callback:
-            return progress_callback(pct, text)
-        return True
+    def _cancelled(pct, text):
+        return (progress_callback is not None
+                and progress_callback(pct, text) is False)
 
     if not principal_poles or len(principal_poles) == 0:
         return None, _tr("error.no_principal_poles")
@@ -1041,7 +1057,8 @@ def classify_point_cloud_js(cloud, principal_poles, max_cone_angle_deg=30.0, pro
     if not cloud_has_normals(cloud):
         return None, _tr("error.cloud_normals_missing")
 
-    _report(10, _tr("progress.reading_normals", count=npts))
+    if _cancelled(10, _tr("progress.reading_normals", count=npts)):
+        return None, _tr("cancel.user")
 
     # 1. Matriz de normales de la nube (N, 3)
     normals = get_cloud_normals(cloud)
@@ -1065,21 +1082,25 @@ def classify_point_cloud_js(cloud, principal_poles, max_cone_angle_deg=30.0, pro
             p_vec /= p_len
         P_normals[k] = p_vec
 
-    _report(30, _tr("progress.angular_distance", count=K))
+    # 3. Angulos 3D con simetria antipodal |u . v| y familia mas proxima.
+    # Por bloques: limita la memoria y permite cancelar en nubes grandes.
+    js_vector = np.zeros(npts, dtype=np.float32)
+    block = 500000
+    for start in range(0, npts, block):
+        if _cancelled(30 + int(40 * start / npts),
+                      _tr("progress.angular_distance", count=K)):
+            return None, _tr("cancel.user")
+        unit = normals[start:start + block]
+        angles_deg = np.degrees(np.arccos(
+            np.clip(np.abs(unit @ P_normals.T), 0.0, 1.0)))
+        nearest = np.argmin(angles_deg, axis=1)
+        inside = angles_deg[np.arange(len(unit)), nearest] <= max_cone_angle_deg
+        inside &= np.any(unit != 0.0, axis=1)
+        js_vector[start:start + block] = np.where(inside, nearest + 1, 0)
 
-    # 3. Angulos 3D con simetria antipodal |u . v| -> Matriz (N, K)
-    dots = normals @ P_normals.T
-    abs_dots = np.clip(np.abs(dots), 0.0, 1.0)
-    angles_deg = np.degrees(np.arccos(abs_dots))
-
-    # 4. Obtencion del angulo minimo por punto y su correspondiente familia
-    min_angles_deg = np.min(angles_deg, axis=1)
-    best_pole_idx = np.argmin(angles_deg, axis=1) + 1
-
-    # 5. Vector 1D final de dimension N (JS)
-    js_vector = np.where(min_angles_deg <= max_cone_angle_deg, best_pole_idx, 0).astype(np.float32)
-
-    _report(70, _tr("progress.writing_ds"))
+    # The cloud has not been modified yet: this is the last point to cancel.
+    if _cancelled(70, _tr("progress.writing_ds")):
+        return None, _tr("cancel.user")
 
     # 6. Crear o recuperar el escalar 'Discontinuity Set (DS)' en CloudCompare
     sf_idx, sf = write_scalar_field_cpp(cloud, "Discontinuity Set (DS)", js_vector)
@@ -1108,7 +1129,8 @@ def classify_point_cloud_js(cloud, principal_poles, max_cone_angle_deg=30.0, pro
         log_lines.append(_tr("stereo.family", family=k, count=cnt, percent=pct))
 
     full_log = "\n".join(log_lines)
-    _report(100, full_log)
+    if progress_callback:
+        progress_callback(100, full_log)
 
     return summary_counts, full_log
 
@@ -2257,8 +2279,6 @@ def analyze_normal_spacing(
     values_fp = filtered_fp[:, 3] if filtered_fp.size else np.array([])
     if values.size == 0:
         raise ValueError(_tr("error.no_spacing_values"))
-    unique_values, counts = np.unique(np.sort(values), return_counts=True)
-    mode_value = float(unique_values[np.argmax(counts)])
     report(100, _tr("progress.spacing_complete"))
     return {
         "family_id": int(family_id), "groups": groups,
@@ -2270,7 +2290,6 @@ def analyze_normal_spacing(
         "mean": float(np.mean(values)), "min": float(np.min(values)),
         "max": float(np.max(values)),
         "std": float(np.std(values, ddof=1)) if len(values) > 1 else 0.0,
-        "mode": mode_value,
         "max_density_spacing": float(x_nfp[np.argmax(kde_nfp)]),
         "mean_full": float(np.mean(values_fp)) if values_fp.size else np.nan,
     }
@@ -2313,7 +2332,8 @@ def analyze_persistence(
                 continue
             normal = group["normal"] / np.linalg.norm(group["normal"])
             reference = np.array([0.0, 0.0, 1.0])
-            if abs(np.dot(normal, reference)) > 0.9:
+            # Use X only for horizontal planes, whose strike is undefined.
+            if abs(np.dot(normal, reference)) > 1.0 - 1.0e-9:
                 reference = np.array([1.0, 0.0, 0.0])
             strike_axis = np.cross(reference, normal)
             strike_axis /= np.linalg.norm(strike_axis)

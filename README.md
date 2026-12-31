@@ -38,12 +38,13 @@ It represents the Python/CloudCompare evolution of the original **Discontinuity 
 * **🧭 Spectral Clustering of Sets (Tools menu):** Automatically group poles into discontinuity sets with the spectral method of Jimenez-Rodriguez & Sitar (2006). It can run in the original or the optimised-rotated pole space, chooses the number of sets automatically (eigengap or silhouette) if requested, and reports the mean orientation of each set in the original space.
 * **🏷️ Automated Set Classification:** Classify 3D points based on proximity to main set orientations.
 * **🔍 Spatial Clustering & Geometric Extraction:**
-  * Choose the existing custom KDTree DBSCAN or HDBSCAN (requires optional scikit-learn 1.3.0+ in CloudCompare's Python environment).
+  * Choose the existing custom KDTree DBSCAN or HDBSCAN (requires scikit-learn 1.3.0+ in CloudCompare's Python environment).
   * **Normal Spacing:** Compute true normal spacing between adjacent surfaces within a set.
   * **Persistence:** Calculate discontinuity persistence and extent.
   * **Fisher Analysis:** Statistical evaluation of orientation dispersion.
   * **Cluster Facets:** Extract individual 3D surface facets for geomechanical mapping.
-* **🌐 Multi-Language Support (i18n):** Native internationalization with JSON-based translation dictionaries (`locales/`).
+* **🌐 Multi-Language Support (i18n):** Native internationalization with JSON-based translation dictionaries (`locales/`). Available in Catalan, English, French, German, Italian, Portuguese and Spanish.
+* **📄 Technical Report:** Generate an HTML or Markdown report with the parameters, figures and results of the session, including the mean block size.
 
 ---
 
@@ -135,6 +136,7 @@ If PowerShell reports that pip is missing, first check that the selected executa
 ```text
 DSEpy/
 ├── main_gui.py                  # Main GUI launcher and workflow
+├── DSEPy_plugin.py              # Launcher for the CloudCompare Python plugin menu
 ├── gui_config.py                # GUI configuration
 ├── gui_icons.py                 # GUI icon loading
 ├── gui_progress.py              # Progress display
@@ -147,9 +149,7 @@ DSEpy/
 ├── stereonet.py                 # Stereographic projection and density analysis
 ├── report_generator.py          # Technical report generation
 ├── i18n.py                      # Internationalization translation engine
-├── test_report_generator.py     # Technical report tests
-├── test_spectral_clustering.py  # Spectral clustering tests
-├── test_cc_compat.py            # CloudCompare colour API compatibility tests
+├── test_*.py                    # Automated tests (pytest)
 ├── requirements.txt             # Python package dependencies
 ├── CITATION.cff                 # Academic citation metadata
 ├── CHANGELOG.md                 # Version history
@@ -199,23 +199,14 @@ The Wiki is the primary source of documentation for DSEpy and is continuously up
   * Fisher statistics.
   * 3D facet extraction and analysis.
 
-* ⚙️ **Methodological Background**
-  * Mathematical foundations.
-  * Structural geology concepts.
-  * Projection geometry.
-  * Implemented algorithms and assumptions.
+* 🛠️ **Tools**
+  * Normal colour optimisation and spectral clustering.
+  * Normal spacing, persistence and technical report.
 
 * 🔧 **Installation & Troubleshooting**
   * Installation procedures.
   * Dependency management.
   * Common CloudCompare Python issues.
-  * Frequently Asked Questions (FAQs).
-
-* 📚 **Scientific References**
-  * Original DSE methodology papers.
-  * DSEpy methodological developments.
-  * Stereographic projection references.
-  * Rock mechanics and structural geology bibliography.
 
 ### Quick Access
 
@@ -225,7 +216,8 @@ The Wiki is the primary source of documentation for DSEpy and is continuously up
 | **Stereonet Analysis & Principal Pole Identification** | Pole density estimation and stereonet analysis |
 | **Set Classification** | Discontinuity family assignment workflow |
 | **Clustering & Facets** | Spatial clustering and geometric characterisation |
-| **References** | Scientific and methodological bibliography |
+| **Technical Report** | Report contents and mean block size |
+| **Troubleshooting** | Common problems and solutions |
 
 ➡️ **Open the Wiki:** [https://github.com/adririquelme/DSEPy/wiki](https://github.com/adririquelme/DSEPy/wiki)
 
@@ -329,14 +321,14 @@ If you use **DSEpy** in academic research, publications, or commercial projects,
 ```
 
 ### 6. DSEpy Software Implementation
-> **Riquelme, A., Tomás, R., & Abellán, A.** (2026). *DSEpy: Python-based Discontinuity Set Extractor for CloudCompare* (Version 1.0.1). GitHub. https://github.com/adririquelme/DSEpy
+> **Riquelme, A., Tomás, R., & Abellán, A.** (2026). *DSEpy: Python-based Discontinuity Set Extractor for CloudCompare* (Version 1.0.4). GitHub. https://github.com/adririquelme/DSEpy
 
 ```bibtex
 @software{Riquelme_DSEpy_2026,
   author    = {Riquelme, Adri{\'a}n and Tom{\'a}s, Roberto and Abell{\'a}n, Antonio},
   title     = {{DSEpy: Python-based Discontinuity Set Extractor for CloudCompare}},
   year      = {2026},
-  version   = {1.0.1},
+  version   = {1.0.4},
   publisher = {GitHub},
   url       = {https://github.com/adririquelme/DSEpy}
 }

@@ -20,7 +20,7 @@ def _enable_windows_dpi_awareness():
         pass
 
 
-def _fit_window_to_screen(window, preferred_width=1160, preferred_height=650):
+def _fit_window_to_screen(window, preferred_width=1240, preferred_height=720):
     """Choose a compact initial size without exceeding the work area."""
     window.update_idletasks()
     screen_w = max(640, window.winfo_screenwidth())

@@ -9,6 +9,20 @@ import stereonet
 
 
 class _StateMixin:
+    # Whether the current Step 3 planes were computed with the pole normal fixed.
+    cluster_orientation_fixed = False
+
+    def _parallel_plane_tools_ready(self, has_js_field, has_cl_field):
+        """Normal Spacing and Persistence need Step 3 with fixed orientation.
+
+        Both compare plane offsets D, which is only valid for parallel planes.
+        The state of the last calculation counts, not the current checkbox.
+        """
+        return bool(
+            has_js_field and has_cl_field
+            and self.cluster_planes_results and self.cluster_orientation_fixed
+        )
+
     def _read_cloud_state(self, cloud):
         try:
             if not cloud.hasMetaData(self.STATE_KEY):
@@ -17,7 +31,7 @@ class _StateMixin:
             if isinstance(state, dict) and state.get("version") == self.STATE_VERSION:
                 return state
         except Exception as exc:
-            self.log("State: could not read the saved DSE state ({})".format(exc))
+            self.log(self.tr("log.state_read_failed", exc=exc))
         return {}
 
     def _save_cloud_state(self, section, cloud=None):
@@ -75,7 +89,7 @@ class _StateMixin:
                 self.STATE_KEY, json.dumps(state, default=self._state_json_default))
             self._state_cloud_id = cloud.getUniqueID()
         except Exception as exc:
-            self.log("State: could not save the DSE state in the cloud ({})".format(exc))
+            self.log(self.tr("log.state_save_failed", exc=exc))
 
     def _restore_cloud_state(self, cloud):
         """Load the colour rotation and principal poles saved in the cloud, if any."""
@@ -83,8 +97,7 @@ class _StateMixin:
         if not state:
             return
         if int(state.get("points", -1)) != int(cloud.size()):
-            self.log("State: the saved DSE state was ignored because the number of "
-                     "points of the cloud has changed.")
+            self.log(self.tr("log.state_ignored"))
             return
         restored = []
         colour = state.get("colour")
@@ -100,11 +113,12 @@ class _StateMixin:
                 self._pending_colour_state = {
                     key: colour[key] for key in ("manual", "params") if key in colour}
                 if self.pole_space_var is not None:
+                    self._refresh_pole_space_options()
                     self.pole_space_combo.configure(state="readonly")
                 restored.append(self.tr("report.sec.colour"))
                 self._record_restored_colour(cloud, colour)
             except Exception as exc:
-                self.log("State: colour rotation not restored ({})".format(exc))
+                self.log(self.tr("log.state_rotation_failed", exc=exc))
         step1 = state.get("step1")
         if step1 and step1.get("poles"):
             try:
@@ -132,7 +146,7 @@ class _StateMixin:
                     "validated" if step1.get("status") == "validated" else "automatic")
                 restored.append(self.tr("report.sec.step1"))
             except Exception as exc:
-                self.log("State: principal poles not restored ({})".format(exc))
+                self.log(self.tr("log.state_poles_failed", exc=exc))
         if restored:
             self.poles_revision += 1
             self.js_revision = -1
@@ -152,8 +166,66 @@ class _StateMixin:
                     "js": js_state if (js_state and has_ds) else None,
                 }
                 self._restored_step1 = self._restored_report_params
-            self.log("State: restored from the cloud '{}': {}".format(
-                cloud.getName(), "; ".join(restored)))
+            self.log(self.tr(
+                "log.state_restored", name=cloud.getName(),
+                items="; ".join(restored)))
+
+    @staticmethod
+    def _copy_global_shift(source, target):
+        """Give a derived cloud the global shift and scale of its source."""
+        try:
+            shift = source.getGlobalShift()
+            target.setGlobalShift(
+                float(shift[0]), float(shift[1]), float(shift[2]))
+            target.setGlobalScale(source.getGlobalScale())
+        except Exception:
+            # Not every CloudCompare Python runtime exposes the shift.
+            pass
+
+    def _pole_from_table(self, dipdir, dip, index):
+        """Create an edited pole and read its density from the Step 1 grid.
+
+        The grid belongs to the projection and pole space of the calculation,
+        which may differ from the options currently selected in the window.
+        """
+        projection = self.cached_projection or self._canonical_projection()
+        pole = stereonet.create_pole_dict(
+            dipdir, dip, projection=projection, idx=index)
+        if self.cached_X is None:
+            return pole
+        x, y = pole["x"], pole["y"]
+        if (self.cached_pole_space == "rotated"
+                and self.optimised_colour_rotation is not None):
+            rotated = self.optimised_colour_rotation @ pole["normal"]
+            x, y = stereonet.f_clar2cart(
+                *stereonet.f_vnorm2clar_v02(rotated.reshape(1, 3)),
+                projection=projection)
+            x, y = float(x[0]), float(y[0])
+        pole["density"] = stereonet.interpolate_density_at(
+            x, y, self.cached_X, self.cached_Y, self.cached_Z)
+        return pole
+
+    def _invalidate_rotated_density(self):
+        """Discard the density of the previous rotation after a new one."""
+        self.cached_density_grids.pop("rotated", None)
+        record = self.report_records.get("step1")
+        if record:
+            for name in ("grids", "poles"):
+                record[name].pop("rotated", None)
+        if self.cached_pole_space == "rotated":
+            self.cached_pole_space = "original"
+            grid = self.cached_density_grids.get("original")
+            self.cached_X, self.cached_Y, self.cached_Z = grid or (None,) * 3
+
+    def _ensure_rotated_density(self, cloud):
+        """Compute the density for the current rotation if it is missing."""
+        original = self.cached_density_grids.get("original")
+        if (original is None or self.optimised_colour_rotation is None
+                or "rotated" in self.cached_density_grids):
+            return
+        x, y = self._rotated_projected_poles(cloud, self.cached_projection)
+        self.cached_density_grids["rotated"] = stereonet.compute_density_grid(
+            x, y, grid_res=original[0].shape[0], mindensity=1e-3)
 
     def _ensure_density_cache(self, cloud):
         """Compute the Step 1 density of a restored cloud (once) so it can be plotted."""
@@ -167,7 +239,7 @@ class _StateMixin:
         projection = pending["projection"]
         bins_level = int(params.get("bins", self.spin_bins.get()))
         grid_res = 2 ** bins_level
-        self.log("Restored state: computing the pole density of the cloud...")
+        self.log(self.tr("log.state_density_computing"))
         coordinates = {"original": stereonet.project_poles(cloud, projection=projection)}
         if self.optimised_colour_rotation is not None:
             coordinates["rotated"] = self._rotated_projected_poles(cloud, projection)
@@ -213,7 +285,7 @@ class _StateMixin:
                     cloud, {int(k): int(v) for k, v in js_state["counts"].items()},
                     float(js_state["cone"]))
         except Exception as exc:
-            self.log("Report: restored steps could not be rebuilt ({})".format(exc))
+            self.log(self.tr("log.report_restore_failed", exc=exc))
 
     def _record_restored_colour(self, cloud, colour):
         """Rebuild the report record of a restored colour optimisation."""

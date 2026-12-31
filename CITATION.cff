@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: "If you use DSEpy in academic work, please cite both this software and the preferred article below."
 title: "DSEpy: Discontinuity Set Extractor in Python"
-version: "1.0.1"
+version: "1.0.4"
 type: software
 abstract: "Python-based Discontinuity Set Extractor for the analysis, visualisation and classification of rock mass discontinuities from 3D point clouds within CloudCompare."
-date-released: 2026-09-15
+date-released: 2026-12-31
 license: GPL-3.0
 repository-code: "https://github.com/adririquelme/DSEpy"
 url: "https://github.com/adririquelme/DSEpy"

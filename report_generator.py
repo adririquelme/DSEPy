@@ -947,10 +947,10 @@ def _section_spacing(doc, data, number):
         (L("D tolerance (plane grouping)", "Tolerancia de D (agrupación de planos)"), _gfmt(params.get("tolerance"))),
     ], L("Spacing parameters", "Parámetros del espaciado"))
     rows = [(_family_label(r["family_id"]), len(r["groups"]), _gfmt(r["mean"]), _gfmt(r["std"]), _gfmt(r["min"]),
-             _gfmt(r["max"]), _gfmt(r["mode"]), _gfmt(r["max_density_spacing"]), _gfmt(r["mean_full"]))
+             _gfmt(r["max"]), _gfmt(r["max_density_spacing"]), _gfmt(r["mean_full"]))
             for r in results]
     doc.table([L("Set", "Familia"), L("Planes", "Planos"), L("Mean S1", "Media S1"), L("Std. dev.", "Desv. típ."),
-               L("Min", "Mín"), L("Max", "Máx"), L("Mode", "Moda"), L("Max. density", "Máx. densidad"),
+               L("Min", "Mín"), L("Max", "Máx"), L("Max. density", "Máx. densidad"),
                L("Mean S2", "Media S2")], rows,
               L("Normal spacing per set (S1: non-persistent, S2: full persistent)",
                 "Espaciado normal por familia (S1: no persistente, S2: persistencia total)"))
@@ -1301,7 +1301,7 @@ def build_document(data, info):
     if data.get("spacing") and data["spacing"].get("results"):
         included.append(L("Normal spacing analysis", "Análisis de espaciado normal"))
         sections.append(_section_spacing)
-        if _block_groups(data):
+        if _block_groups(data)[2]:
             included.append(L("Mean block size (Palmström)", "Tamaño medio de bloque (Palmström)"))
             sections.append(_section_block_size)
     if data.get("persistence") and data["persistence"].get("rows"):

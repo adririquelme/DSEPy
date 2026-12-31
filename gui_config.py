@@ -77,20 +77,29 @@ class _ConfigurationMixin:
 
     @staticmethod
     def _set_control(control, value):
+        # A disabled Entry or Spinbox ignores delete() and insert().
         try:
+            state = str(control.cget("state"))
+            control.configure(state=tk.NORMAL)
             control.delete(0, tk.END)
             control.insert(0, str(value))
+            control.configure(state=state)
         except Exception:
             pass
 
     def _apply_saved_settings(self):
         s = self.saved_method
-        try: self.proj_combo.set({"Equal-angle": self.tx("projection.equal_angle"), "Equal-area": self.tx("projection.equal_area"), "Equal-proportion": self.tx("projection.equal_proportion")}.get(s["projection"], s["projection"]))
+        try:
+            # Set the saved value first: older versions could store a translated label.
+            self.proj_combo.set(s["projection"])
+            self.proj_combo.set({"Equal-angle": self.tx("projection.equal_angle"), "Equal-area": self.tx("projection.equal_area"), "Equal-proportion": self.tx("projection.equal_proportion")}[self._canonical_projection()])
         except Exception: pass
         self._set_control(self.spin_bins, s["bins"])
         self._set_control(self.spin_angle, s["min_angle"])
         self._set_control(self.spin_maxpoles, s["max_poles"])
-        try: self.style_combo.set({"Contour Lines": self.tx("gui.contour_lines"), "Filled Contours": self.tx("gui.filled_contours")}.get(s["density_style"], s["density_style"]))
+        try:
+            self.style_combo.set(s["density_style"])
+            self.style_combo.set({"Contour Lines": self.tx("gui.contour_lines"), "Filled Contours": self.tx("gui.filled_contours")}[self._canonical_density_style()])
         except Exception: pass
         self.labeled_var.set(s["labels"])
         self._set_control(self.spin_js_cone, s["js_cone"])

@@ -22,6 +22,36 @@ SIGMA_RANGE = (0.10, 0.15)
 ProgressCallback = Callable[[float, str], bool]
 
 
+_TRANSLATOR = None
+
+# English text of the progress messages, used without an application translator.
+_MESSAGES = {
+    "progress.spectral_affinity": "Building affinity matrix ({n} x {n})",
+    "progress.spectral_laplacian": "Normalised Laplacian L = D^-1/2 A D^-1/2",
+    "progress.spectral_eigen": "Eigendecomposition of L (this can take a while)",
+    "progress.spectral_sorted": "Eigenvalues sorted",
+    "progress.spectral_eigengap": "Selecting K by eigengap",
+    "progress.spectral_silhouette": "Silhouette for K={k}",
+    "progress.spectral_kmeans": "K-means in spectral space (K={k})",
+    "progress.spectral_means": "Computing mean orientations",
+    "progress.spectral_sampling": "Using {used} of {total} poles for the spectral step",
+    "progress.spectral_assign": "Assigning remaining {count} poles to sets",
+    "progress.spectral_done": "Done",
+}
+
+
+def set_translator(translator):
+    """Install the application translation function used by progress messages."""
+    global _TRANSLATOR
+    _TRANSLATOR = translator
+
+
+def _tr(key, **values):
+    if _TRANSLATOR is not None:
+        return _TRANSLATOR(key, **values)
+    return _MESSAGES[key].format(**values)
+
+
 class SpectralClusteringCancelled(Exception):
     """Raised when the progress callback requests cancellation."""
 
@@ -204,13 +234,13 @@ def spectral_clustering_discontinuities(
     if k is not None and not 1 <= k <= n:
         raise ValueError("k must be between 1 and N")
 
-    _report(progress, 5, f"Building affinity matrix ({n} x {n})")
+    _report(progress, 5, _tr("progress.spectral_affinity", n=n))
     a = affinity_matrix(x, sigma)
-    _report(progress, 20, "Normalised Laplacian L = D^-1/2 A D^-1/2")
+    _report(progress, 20, _tr("progress.spectral_laplacian"))
     lap = normalized_affinity(a)
-    _report(progress, 30, "Eigendecomposition of L (this can take a while)")
+    _report(progress, 30, _tr("progress.spectral_eigen"))
     w, v = np.linalg.eigh(lap)
-    _report(progress, 60, "Eigenvalues sorted")
+    _report(progress, 60, _tr("progress.spectral_sorted"))
     order = np.argsort(w)[::-1]
     eigvals, eigvecs = w[order], v[:, order]
 
@@ -224,13 +254,13 @@ def spectral_clustering_discontinuities(
         if upper < 2:
             raise ValueError("not enough points for automatic K selection")
         if k_method == "eigengap":
-            _report(progress, 65, "Selecting K by eigengap")
+            _report(progress, 65, _tr("progress.spectral_eigengap"))
             k = _eigengap_k(eigvals, 2, upper)
         else:
             best = -np.inf
             for kk in range(2, upper + 1):
                 _report(progress, 62 + 18.0 * (kk - 2) / max(1, upper - 1),
-                        f"Silhouette for K={kk}")
+                        _tr("progress.spectral_silhouette", k=kk))
                 u_k, lab = run(kk)
                 if len(np.unique(lab)) < 2:
                     continue
@@ -240,9 +270,9 @@ def spectral_clustering_discontinuities(
             if k is None:
                 k = 2
 
-    _report(progress, 85, f"K-means in spectral space (K={k})")
+    _report(progress, 85, _tr("progress.spectral_kmeans", k=k))
     u, labels = run(k)
-    _report(progress, 95, "Computing mean orientations")
+    _report(progress, 95, _tr("progress.spectral_means"))
     sil = None
     if 2 <= k < n and len(np.unique(labels)) >= 2:
         sil = float(silhouette_score(u, labels))
@@ -292,7 +322,7 @@ def cluster_normals(
         idx = np.sort(np.random.default_rng(seed).choice(n, max_samples, replace=False))
     else:
         idx = np.arange(n)
-    _report(progress, 0, f"Using {len(idx)} of {n} poles for the spectral step")
+    _report(progress, 0, _tr("progress.spectral_sampling", used=len(idx), total=n))
 
     def scaled(percent: float, message: str) -> bool:
         return progress is None or progress(2 + 0.88 * percent, message) is not False
@@ -302,15 +332,15 @@ def cluster_normals(
         progress=scaled, **kwargs
     )
     if n == len(idx):
-        _report(progress, 100, "Done")
+        _report(progress, 100, _tr("progress.spectral_done"))
         return result, result.labels
 
-    _report(progress, 92, f"Assigning remaining {n - len(idx)} poles to sets")
+    _report(progress, 92, _tr("progress.spectral_assign", count=n - len(idx)))
     means = orientations_to_vectors(np.nan_to_num(result.mean_vectors))
     labels = np.argmax(np.abs(vec @ means.T), axis=1)
     labels[idx] = result.labels
     result.mean_vectors = mean_orientations(vec, labels, result.k_optimal)
-    _report(progress, 100, "Done")
+    _report(progress, 100, _tr("progress.spectral_done"))
     return result, labels
 
 

@@ -75,10 +75,11 @@ The calculation includes:
 - stereonet projection selection;
 - density grid/bin level;
 - minimum angular separation between retained poles;
-- bandwidth selection;
 - maximum number of principal poles;
 - density visualisation;
 - pole-table review and editing.
+
+The kernel bandwidth is estimated automatically from the data.
 
 The automatically detected poles are candidates. The reviewed principal-pole table is authoritative for subsequent DS classification and clustering.
 
@@ -164,7 +165,7 @@ The results can be displayed in a stereonet together with the cluster normals, m
 
 After plane fitting, DSEPy can generate planar meshes for valid clusters.
 
-Available facet shapes include:
+The colour map of the facets is selected in Stage 3. Available facet shapes include:
 
 - convex;
 - disk;
@@ -175,15 +176,15 @@ The resulting meshes are added to the CloudCompare database.
 
 ## Normal spacing
 
-The Normal Spacing tool becomes available after the required DS/cluster information has been generated.
+The Normal Spacing tool becomes available when Stage 3 has been completed with **Fix Orientation** enabled, because spacing is measured between parallel planes.
 
-Spacing can be analysed by family and reported in metres.
+Spacing can be analysed by family and reported in point-cloud units.
 
 ## Persistence
 
-The Persistence tool uses the classified/clustering results to analyse discontinuity persistence by family.
+The Persistence tool also requires **Fix Orientation**. It uses the classified/clustering results to analyse discontinuity persistence by family.
 
-Results are reported in metres where applicable.
+Results are reported in point-cloud units.
 
 ## Normal Colour Optimisation
 

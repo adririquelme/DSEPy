@@ -239,7 +239,7 @@ def projected_poles_from_normals(normals, angles_deg, projection="Equal-angle"):
         radius = np.tan(dip_rad / 2.0)
 
     # Same azimuth convention used by stereonet.f_clar2cart/o2a.
-    alpha = np.radians(90.0 - dipdir_deg)
+    alpha = np.radians(270.0 - dipdir_deg)
     x = radius * np.cos(alpha)
     y = radius * np.sin(alpha)
     return x, y, rotated, valid
